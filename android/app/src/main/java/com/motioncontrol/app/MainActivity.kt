@@ -125,8 +125,8 @@ class MainActivity : ComponentActivity() {
         }
         section("هر حرکت چه می‌کند") {
             for (b in p.bindings) item(
-                Store.gestureTitle(b.gestureId),
-                if (b.action.needsCursor && !p.cursor.enabled) "${b.action.title} (نشانگر خاموش است و کار نمی‌کند)" else b.action.title,
+                Store.gestureTitle(b.gestureId), lead = thumb(b.gestureId), caption =
+                    if (b.action.needsCursor && !p.cursor.enabled) "${b.action.title} (نشانگر خاموش است و کار نمی‌کند)" else b.action.title,
                 end = iconButton(Icon.CLOSE, "حذف") { p.bindings.remove(b); changed() },
             ) { pickAction(b.action) { b.action = it; changed() } }
             item("+ افزودن", "یک حرکت انتخاب کنید و بگویید چه کاری انجام دهد", ACCENT) {
@@ -194,21 +194,71 @@ class MainActivity : ComponentActivity() {
 
     private fun LinearLayout.gestures() {
         full(text("حرکت‌ها", 26f, bold = true).apply { setPadding(dp(6), dp(8), dp(6), dp(12)) })
-        full(button("ضبط حرکت جدید", ACCENT, ::openRecorder))
+        val actions = row()
+        actions.weighted(button("ضبط با دوربین", ACCENT, ::openRecorder))
+        actions.addView(LinearLayout(context), LinearLayout.LayoutParams(dp(8), 1))
+        actions.weighted(button("ساخت با نقاط") { createByPoints() })
+        full(actions)
         section("حرکت‌های من") {
             if (Store.gestures.isEmpty()) item("هنوز چیزی ضبط نشده", "حرکت‌های آمادهٔ پایین بدون ضبط کار می‌کنند")
-            for (g in Store.gestures) item(g.name, "${g.side.title}، ${if (g.isMotion) "حرکت" else "حالت ثابت"}") { editGesture(g) }
+            for (g in Store.gestures) {
+                val used = Store.usages(g.id)
+                item(
+                    g.name,
+                    "${g.side.title}، ${if (g.isMotion) "حرکت" else "حالت ثابت"} · " +
+                        if (used.isEmpty()) "به کاری وصل نیست" else used.joinToString("، ") { it.substringAfter(": ") },
+                    lead = thumb(g),
+                ) { editGesture(g) }
+            }
         }
         section("حرکت‌های آماده (هر دو دست)") { for (b in BuiltIn.entries) item(b.title) }
     }
 
-    private fun editGesture(g: Gesture) = sheet(g.name) { close ->
-        slider("آسان‌گیری در تشخیص", 0.1f, 0.6f, g.tolerance) {
-            g.tolerance = it
-            Store.save(context)
+    private fun createByPoints() = sheet("برای کدام عضو؟") { close ->
+        for (side in Side.entries) item(side.title) {
+            close()
+            editPoints(Templates.create(side, ""), isNew = true) {
+                Store.gestures += it
+                changed()
+                editGesture(it)
+            }
         }
-        item("تغییر نام") { close(); askName("نام حرکت", g.name) { g.name = it; changed() } }
-        item("حذف", "از همهٔ حالت‌ها هم برداشته می‌شود", DANGER) { close(); Store.deleteGesture(g); changed() }
+    }
+
+    private fun editGesture(g: Gesture) = sheet(g.name) { close ->
+        preview(g)
+        full(text("${g.side.title} · ${if (g.isMotion) "حرکت (در حال پخش)" else "حالت ثابت"}", 13f, MUTED).apply {
+            setPadding(dp(6), dp(8), dp(6), 0)
+        })
+        section("کاربرد") {
+            val used = Store.usages(g.id)
+            if (used.isEmpty()) item("به هیچ کاری وصل نیست", color = MUTED)
+            used.forEach { item(it) }
+            item("+ وصل کردن به یک کار در «${Store.active.name}»", color = ACCENT) {
+                close()
+                pickAction(null) {
+                    Store.active.bindings += Binding(Store.newId(), g.id, it)
+                    if (it.needsCursor) Store.active.cursor.enabled = true
+                    changed()
+                }
+            }
+        }
+        section("تنظیم") {
+            slider("آسان‌گیری در تشخیص", 0.1f, 0.6f, g.tolerance) {
+                g.tolerance = it
+                Store.save(context)
+                TrackingService.instance?.reload()
+            }
+            item("تغییر نام") { close(); askName("نام حرکت", g.name) { g.name = it; changed() } }
+            if (g.isMotion) item("ویرایش نقاط", "فقط برای حالت ثابت؛ حرکت را دوباره ضبط کنید", MUTED)
+            else item("ویرایش نقاط") { close(); editPoints(g, isNew = false) { changed() } }
+            item("حذف", "از همهٔ حالت‌ها هم برداشته می‌شود", DANGER) {
+                close()
+                Store.deleteGesture(g)
+                Store.photo(context, g.id).delete()
+                changed()
+            }
+        }
     }
 
     private fun openRecorder() {

@@ -24,6 +24,7 @@ class RecordActivity : ComponentActivity() {
     private var name = ""
     private var samples: MutableList<Pair<Long, Track>>? = null
     private var busy = false
+    private var snapshot: Bitmap? = null
     private var firedTitle = ""
     private var firedUntil = 0L
 
@@ -65,7 +66,12 @@ class RecordActivity : ComponentActivity() {
     }
 
     private fun onFrame(f: Frame, bitmap: Bitmap) {
-        f[side]?.let { samples?.add(f.time to it) }
+        f[side]?.let { t ->
+            samples?.let {
+                it.add(f.time to t)
+                if (it.size == 8) snapshot = bitmap
+            }
+        }
         recognizer.update(f)
         recognizer.fired.firstOrNull()?.let {
             firedTitle = Store.gestureTitle(it)
@@ -90,10 +96,13 @@ class RecordActivity : ComponentActivity() {
     private fun finishRecording() {
         val recorded = samples.orEmpty()
         samples = null
+        val photo = snapshot
+        snapshot = null
         val title = name.ifBlank { "حرکت ${(Store.gestures.size + 1).fa()}" }
         val g = if (motion) Motion.record(title, side, recorded, Store.newId())
         else Pose.record(title, side, recorded.map { it.second }, Store.newId())
         if (g != null) {
+            photo?.let { savePhoto(g.id, it) }
             Store.gestures += g
             Store.save(this)
             recognizer = Recognizer(Store.gestures.toList())
@@ -103,7 +112,7 @@ class RecordActivity : ComponentActivity() {
         }
         preview.message = when {
             g != null -> "ثبت شد: $title"
-            recorded.size < 5 -> "${side.title} دیده نشد؛ دوباره امتحان کنید"
+            recorded.size < 5 -> "${side.title} کامل در کادر نبود؛ دوباره امتحان کنید"
             motion -> "حرکت کوچک بود یا کامل دیده نشد؛ دوباره امتحان کنید"
             else -> "کامل دیده نشد؛ دوباره امتحان کنید"
         }
@@ -128,10 +137,23 @@ class RecordActivity : ComponentActivity() {
         full(button("بستن") { finish() }, 8)
     }
 
+    private fun savePhoto(id: String, b: Bitmap) {
+        try {
+            val file = Store.photo(this, id)
+            file.parentFile?.mkdirs()
+            val w = 360
+            val small = Bitmap.createScaledBitmap(b, w, w * b.height / b.width, true)
+            file.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        } catch (e: Exception) {
+            android.util.Log.w("RecordActivity", "photo", e) // the gesture itself is saved anyway
+        }
+    }
+
     /** A recording does nothing by itself, so offer to give it a job straight away. */
     private fun offerAction(g: Gesture) {
         val profile = Store.active
         sheet("«${g.name}» چه کاری انجام دهد؟") { close ->
+            preview(g, 180)
             item("فعلاً هیچ", "بعداً از صفحهٔ خانه تعیین می‌کنم", MUTED) { close() }
             for (a in Action.entries) item(a.title, a.hint) {
                 close()

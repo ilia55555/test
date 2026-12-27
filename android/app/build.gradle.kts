@@ -10,8 +10,8 @@ android {
         applicationId = "com.motioncontrol.app"
         minSdk = 26 // StrokeDescription.continueStroke
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "3.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     // Shared debug key, so every build installs over the previous one and keeps its data. Not for Play releases.

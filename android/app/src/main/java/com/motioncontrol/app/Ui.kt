@@ -143,8 +143,16 @@ fun LinearLayout.section(title: String, build: LinearLayout.() -> Unit) {
 }
 
 /** Title over a caption, with an optional view at the end. */
-fun LinearLayout.item(title: String, caption: String? = null, color: Int = Color.WHITE, end: View? = null, onClick: (() -> Unit)? = null) {
+fun LinearLayout.item(
+    title: String,
+    caption: String? = null,
+    color: Int = Color.WHITE,
+    end: View? = null,
+    lead: View? = null,
+    onClick: (() -> Unit)? = null,
+) {
     val row = context.row().apply { setPadding(context.dp(12), context.dp(8), context.dp(12), context.dp(8)); minimumHeight = context.dp(56) }
+    lead?.let { row.addView(it, LinearLayout.LayoutParams(context.dp(52), context.dp(52)).apply { marginEnd = context.dp(12) }) }
     val texts = context.column()
     texts.full(context.text(title, 16f, color))
     if (caption != null) texts.full(context.text(caption, 13f, MUTED), 2)
@@ -242,7 +250,12 @@ fun Context.askName(title: String, current: String, onName: (String) -> Unit) = 
 fun Context.pickGesture(current: String?, onRecord: (() -> Unit)?, onPick: (String) -> Unit) = sheet("کدام حرکت؟") { close ->
     fun option(id: String, title: String) = item(title, color = if (id == current) ACCENT else Color.WHITE) { close(); onPick(id) }
     if (onRecord != null) item("ضبط حرکت جدید", "هر حالت یا حرکتی که خودتان بخواهید", ACCENT) { close(); onRecord() }
-    if (Store.gestures.isNotEmpty()) section("حرکت‌های من") { Store.gestures.forEach { option(it.id, Store.gestureTitle(it.id)) } }
+    if (Store.gestures.isNotEmpty()) section("حرکت‌های من") {
+        for (g in Store.gestures) item(Store.gestureTitle(g.id), color = if (g.id == current) ACCENT else Color.WHITE, lead = context.thumb(g)) {
+            close()
+            onPick(g.id)
+        }
+    }
     for (side in listOf(Side.RIGHT, Side.LEFT)) section(side.title) { BuiltIn.entries.forEach { option(it.id(side), it.title) } }
 }
 

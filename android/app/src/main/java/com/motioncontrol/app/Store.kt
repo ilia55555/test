@@ -38,6 +38,15 @@ object Store {
         else -> BuiltIn.title(id) ?: gestures.find { it.id == id }?.let { "${it.name} - ${it.side.title}" } ?: "حذف شده"
     }
 
+    /** Photo taken while the gesture was recorded; may not exist. */
+    fun photo(c: Context, id: String) = java.io.File(c.filesDir, "gestures/$id.jpg")
+
+    /** Where a gesture is used, as "profile: action" lines. */
+    fun usages(id: String): List<String> = profiles.flatMap { p ->
+        p.bindings.filter { it.gestureId == id }.map { "${p.name}: ${it.action.title}" } +
+            p.controls.filter { it.gestureId == id }.map { "${p.name}: دکمهٔ «${it.label}»" }
+    }
+
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("store", Context.MODE_PRIVATE)
 
     fun load(c: Context) {

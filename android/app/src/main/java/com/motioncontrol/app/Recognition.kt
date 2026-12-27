@@ -5,7 +5,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sqrt
 
-enum class Side(val title: String) { LEFT("دست چپ"), RIGHT("دست راست"), BODY("کل بدن") }
+enum class Side(val title: String) { LEFT("دست چپ"), RIGHT("دست راست"), BOTH("هر دو دست"), BODY("کل بدن") }
 
 /**
  * One tracked hand or body in one camera frame.
@@ -36,6 +36,12 @@ class Track private constructor(
             return Track(p, BooleanArray(21) { true }, feat, ax, ay, scale)
         }
 
+        /** Both hands as one track: left hand's landmarks first, then the right's. */
+        fun both(l: Track, r: Track) = Track(
+            l.pts + r.pts, l.visible + r.visible, l.feat + r.feat,
+            (l.ax + r.ax) / 2, (l.ay + r.ay) / 2, (l.scale + r.scale) / 2,
+        )
+
         fun body(p: FloatArray, visibility: FloatArray): Track {
             val scale = max(d2(p, 11, 12), 0.02f)
             val cx = (p[33] + p[36]) / 2
@@ -55,9 +61,12 @@ class Track private constructor(
 }
 
 class Frame(val time: Long, val left: Track?, val right: Track?, val body: Track?) {
+    private val both by lazy { if (left != null && right != null) Track.both(left, right) else null }
+
     operator fun get(side: Side) = when (side) {
         Side.LEFT -> left
         Side.RIGHT -> right
+        Side.BOTH -> both
         Side.BODY -> body
     }
 }
@@ -292,7 +301,7 @@ class Recognizer(private val gestures: List<Gesture>) {
             .filter { it.second < 1f }
             .minByOrNull { it.second }
         if (best != null) return best.first.id
-        return if (side == Side.BODY) null else BuiltIn.detect(t)?.id(side)
+        return if (side == Side.LEFT || side == Side.RIGHT) BuiltIn.detect(t)?.id(side) else null
     }
 
     private fun bestMotion(side: Side, st: State, now: Long): String? {
