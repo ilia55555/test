@@ -1,0 +1,9 @@
+# AR Test App (Python / Windows + phone camera)
+
+```
+pip install -r requirements.txt
+python ar_app.py --marker          # creates marker_0.png
+python ar_app.py                   # laptop webcam
+python ar_app.py http://PHONE_IP:8080/video   # Android "IP Webcam" app
+```
+Show the marker to the camera: a 3D cube appears on it. Press `q` to quit.
