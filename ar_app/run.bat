@@ -49,6 +49,8 @@ echo [i] USB: enable USB debugging on the phone and connect the cable before con
 
 rem ---- 5. Marker ----
 if not exist marker_0.png %PY% ar_app.py --marker
+echo [i] Opening marker_0.png: show it on a screen or print it, then point the phone camera at it.
+start "" marker_0.png
 
 rem ---- 6. Run ----
 echo.

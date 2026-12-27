@@ -139,6 +139,31 @@ class PhoneLink:
         return (f is not None), (None if f is None else f.copy())
 
 
+def draw_pyramid(frame, rvec, tvec, K, dist):
+    s = MARKER_LEN / 2
+    pts = np.float32([[-s, -s, 0], [s, -s, 0], [s, s, 0], [-s, s, 0], [0, 0, 3 * s]])
+    p = np.int32(cv2.projectPoints(pts, rvec, tvec, K, dist)[0]).reshape(-1, 2)
+    cv2.drawContours(frame, [p[:4]], -1, (0, 200, 255), -1)
+    for i in range(4):
+        cv2.fillConvexPoly(frame, np.array([p[i], p[(i + 1) % 4], p[4]]), (40 + 50 * i, 80, 255 - 40 * i))
+        cv2.line(frame, tuple(p[i]), tuple(p[4]), (0, 0, 0), 2)
+
+
+def draw_axes(frame, rvec, tvec, K, dist):
+    cv2.drawFrameAxes(frame, K, dist, rvec, tvec, MARKER_LEN)
+
+
+def draw_text3d(frame, rvec, tvec, K, dist):
+    s = MARKER_LEN / 2
+    p = np.int32(cv2.projectPoints(np.float32([[0, 0, 2 * s]]), rvec, tvec, K, dist)[0]).reshape(-1, 2)[0]
+    cv2.putText(frame, "Hello AR", (int(p[0]) - 80, int(p[1])), cv2.FONT_HERSHEY_DUPLEX, 1.2, (0, 0, 0), 5)
+    cv2.putText(frame, "Hello AR", (int(p[0]) - 80, int(p[1])), cv2.FONT_HERSHEY_DUPLEX, 1.2, (0, 255, 255), 2)
+
+
+MODELS = {ord("1"): ("Cube", draw_cube), ord("2"): ("Pyramid", draw_pyramid),
+          ord("3"): ("Axes", draw_axes), ord("4"): ("Text", draw_text3d)}
+
+
 def main():
     if "--marker" in sys.argv:
         return save_marker()
@@ -159,6 +184,7 @@ def main():
         cap = cv2.VideoCapture(src)
         if not cap.isOpened():
             sys.exit(f"Cannot open camera: {src}")
+    active = {ord("1")}
     detector = cv2.aruco.ArucoDetector(DICT, cv2.aruco.DetectorParameters())
     s = MARKER_LEN / 2
     obj = np.float32([[-s, s, 0], [s, s, 0], [s, -s, 0], [-s, -s, 0]])
@@ -175,10 +201,20 @@ def main():
             for c in corners:
                 ok, rvec, tvec = cv2.solvePnP(obj, c[0], K, dist)
                 if ok:
-                    draw_cube(frame, rvec, tvec, K, dist)
+                    for name in active:
+                        MODELS[name][1](frame, rvec, tvec, K, dist)
+        else:
+            cv2.putText(frame, "No marker: show marker_0.png to the camera", (15, h - 20),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
+        names = " + ".join(MODELS[k][0] for k in active) or "none"
+        cv2.putText(frame, f"Objects: {names}  |  1 Cube 2 Pyramid 3 Axes 4 Text (toggle)  q quit",
+                    (15, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
         cv2.imshow("AR Test (q = quit)", frame)
-        if cv2.waitKey(1) & 0xFF == ord("q"):
+        key = cv2.waitKey(1) & 0xFF
+        if key == ord("q"):
             break
+        if key in MODELS:
+            active.symmetric_difference_update({key})
     if link is None:
         cap.release()
     cv2.destroyAllWindows()
