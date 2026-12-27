@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">کنترل با حرکت</string>
+    <string name="service_description">حرکت‌های ثبت‌شدهٔ شما را به لمس صفحه تبدیل می‌کند. محتوای صفحه خوانده نمی‌شود و تصویر دوربین از گوشی خارج نمی‌شود.</string>
+</resources>
