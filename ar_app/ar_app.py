@@ -1,9 +1,16 @@
 """AR test app: draws a 3D cube on an ArUco marker.
-Camera source: webcam index (0) or phone stream URL (IP Webcam / DroidCam),
-e.g.  python ar_app.py http://192.168.1.5:8080/video
+Camera source:
+  python ar_app.py --phone      show a QR; scan it with SecretChat (Android) and
+                                the phone camera streams here automatically
+  python ar_app.py 0            webcam index
+  python ar_app.py http://192.168.1.5:8080/video   phone stream URL (IP Webcam)
 Generate a marker:  python ar_app.py --marker
 """
+import secrets
+import socket
+import struct
 import sys
+import threading
 import cv2
 import numpy as np
 
@@ -30,15 +37,101 @@ def draw_cube(frame, rvec, tvec, K, dist):
     cv2.drawContours(frame, [p[4:]], -1, (0, 0, 255), 3)
 
 
+def lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))  # no packet is sent
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+class PhoneLink:
+    """TCP receiver for SecretChat ArLinkActivity: token handshake + JPEG frames."""
+
+    def __init__(self):
+        self.token = secrets.token_hex(16)
+        self.srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.srv.bind(("0.0.0.0", 0))
+        self.srv.listen(1)
+        self.payload = f"secretchat-ar://{lan_ip()}:{self.srv.getsockname()[1]}/{self.token}"
+        self.frame = None
+        self.connected = False
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    @staticmethod
+    def _recv(conn, n):
+        buf = b""
+        while len(buf) < n:
+            chunk = conn.recv(n - len(buf))
+            if not chunk:
+                raise ConnectionError
+            buf += chunk
+        return buf
+
+    def _serve(self):
+        while True:
+            conn, _ = self.srv.accept()
+            try:
+                conn.settimeout(5)
+                line = b""
+                while not line.endswith(b"\n") and len(line) < 100:
+                    line += self._recv(conn, 1)
+                if not secrets.compare_digest(line.strip(), f"SCAR1 {self.token}".encode()):
+                    conn.close()
+                    continue
+                conn.sendall(b"OK\n")
+                conn.settimeout(10)
+                self.connected = True
+                while True:
+                    (size,) = struct.unpack(">i", self._recv(conn, 4))
+                    if not 0 < size < 8_000_000:
+                        break
+                    img = cv2.imdecode(np.frombuffer(self._recv(conn, size), np.uint8), cv2.IMREAD_COLOR)
+                    if img is not None:
+                        self.frame = img
+            except (OSError, ConnectionError, struct.error):
+                pass
+            finally:
+                self.connected = False
+                conn.close()
+
+    def qr_image(self):
+        qr = cv2.QRCodeEncoder.create().encode(self.payload)
+        qr = cv2.resize(qr, (480, 480), interpolation=cv2.INTER_NEAREST)
+        img = cv2.copyMakeBorder(qr, 40, 90, 40, 40, cv2.BORDER_CONSTANT, value=255)
+        img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+        cv2.putText(img, "Scan with SecretChat", (60, 600), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 0), 2)
+        return img
+
+    def read(self):
+        f = self.frame
+        return (f is not None), (None if f is None else f.copy())
+
+
 def main():
     if "--marker" in sys.argv:
         return save_marker()
-    src = sys.argv[1] if len(sys.argv) > 1 else 0
-    if isinstance(src, str) and src.isdigit():
-        src = int(src)
-    cap = cv2.VideoCapture(src)
-    if not cap.isOpened():
-        sys.exit(f"Cannot open camera: {src}")
+    src = sys.argv[1] if len(sys.argv) > 1 else "--phone"
+    link = None
+    if src == "--phone":
+        link = PhoneLink()
+        print("Scan this QR with SecretChat:", link.payload)
+        qr = link.qr_image()
+        while link.frame is None:
+            cv2.imshow("AR Test (q = quit)", qr)
+            if cv2.waitKey(100) & 0xFF == ord("q"):
+                return
+        cap = link
+    else:
+        if src.isdigit():
+            src = int(src)
+        cap = cv2.VideoCapture(src)
+        if not cap.isOpened():
+            sys.exit(f"Cannot open camera: {src}")
     detector = cv2.aruco.ArucoDetector(DICT, cv2.aruco.DetectorParameters())
     s = MARKER_LEN / 2
     obj = np.float32([[-s, s, 0], [s, s, 0], [s, -s, 0], [-s, -s, 0]])
@@ -59,7 +152,8 @@ def main():
         cv2.imshow("AR Test (q = quit)", frame)
         if cv2.waitKey(1) & 0xFF == ord("q"):
             break
-    cap.release()
+    if link is None:
+        cap.release()
     cv2.destroyAllWindows()
 
 

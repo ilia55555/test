@@ -45,10 +45,11 @@ if not exist marker_0.png %PY% ar_app.py --marker
 
 rem ---- 5. Run ----
 echo.
-echo Camera source: press Enter for webcam, or type phone URL
-echo   e.g. http://192.168.1.5:8080/video
+echo Camera source: press Enter = phone via SecretChat QR
+echo   or type 0 for webcam, or a stream URL
+echo   (allow Python in Windows Firewall if asked; phone and PC on same Wi-Fi)
 set "SRC="
 set /p "SRC=Source: "
-if "%SRC%"=="" set "SRC=0"
+if "%SRC%"=="" set "SRC=--phone"
 %PY% ar_app.py %SRC%
 pause
