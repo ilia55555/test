@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AR Studio</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">◆</span> AR Studio</div>
+  <div class="sources">
+    <button id="srcPhone" class="seg active">📱 دوربین گوشی</button>
+    <button id="srcWebcam" class="seg">💻 وب‌کم</button>
+  </div>
+  <div class="status" id="status">در انتظار اتصال…</div>
+  <div class="actions">
+    <button id="btnMarkers" class="ghost">🔳 مارکرها</button>
+    <button id="btnShot" class="ghost">📸 عکس</button>
+    <button id="btnFull" class="ghost">⛶ تمام‌صفحه</button>
+  </div>
+</header>
+
+<main>
+  <section class="stage" id="stage">
+    <canvas id="video"></canvas>
+    <canvas id="gl"></canvas>
+    <div class="hint" id="hint"></div>
+    <div class="pair" id="pair">
+      <div class="pair-card">
+        <h2>اتصال دوربین گوشی</h2>
+        <canvas id="qr"></canvas>
+        <ol>
+          <li>در FileKit اسکنر را باز کنید و این QR را اسکن کنید.</li>
+          <li><b>USB:</b> کابل وصل و USB debugging روشن باشد (با VPN هم کار می‌کند).</li>
+          <li><b>Wi‑Fi:</b> گوشی و کامپیوتر روی یک شبکه باشند.</li>
+        </ol>
+        <div class="pair-meta" id="pairMeta"></div>
+      </div>
+    </div>
+    <div class="drop" id="drop"><div>فایل را اینجا رها کنید</div></div>
+  </section>
+
+  <aside class="panel">
+    <div class="panel-head">
+      <h3>کتابخانهٔ محتوا</h3>
+      <label class="btn primary">＋ افزودن فایل<input id="fileInput" type="file" multiple hidden /></label>
+    </div>
+    <div class="quick">
+      <button id="addText" class="ghost small">🅣 متن</button>
+      <button id="addCube" class="ghost small">🧊 مکعب</button>
+      <button id="addSphere" class="ghost small">⚪ کره</button>
+      <button id="addArrow" class="ghost small">⬆ فلش</button>
+    </div>
+    <p class="muted">عکس، فیلم، صدا، مدل سه‌بعدی (GLB/GLTF/OBJ/STL/FBX)، PDF، متن یا هر فایل دیگری. هر آیتم روی مارکر انتخابی نمایش داده می‌شود.</p>
+    <div id="items" class="items"></div>
+    <div class="empty" id="empty">هنوز چیزی اضافه نشده است.<br />فایل را بکشید و روی تصویر رها کنید.</div>
+  </aside>
+</main>
+
+<dialog id="markersDlg">
+  <div class="dlg-head"><h3>مارکرها</h3><button class="ghost small" id="closeMarkers">✕</button></div>
+  <p class="muted">یکی را چاپ کنید یا روی صفحهٔ دیگری نمایش دهید. هر آیتم کتابخانه به شمارهٔ یک مارکر وصل می‌شود.</p>
+  <div id="markerGrid" class="marker-grid"></div>
+</dialog>
+
+<script src="vendor/cv.js"></script>
+<script src="vendor/aruco.js"></script>
+<script src="vendor/svd.js"></script>
+<script src="vendor/posit1.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

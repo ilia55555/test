@@ -1,0 +1,17 @@
+{
+  "name": "ar-studio",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build:web": "node build-web.mjs",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "esbuild": "^0.25.0"
+  }
+}
