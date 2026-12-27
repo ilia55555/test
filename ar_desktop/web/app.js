@@ -99,7 +99,7 @@ for (let i = 0; i < MARKERS; i++) {
 const clock = new THREE.Clock();
 const mixers = new Set();
 
-const detector = new AR.Detector({ dictionaryName: DICT });
+const detectors = [new AR.Detector({ dictionaryName: DICT }), new AR.Detector({ dictionaryName: 'ARUCO_4X4_50' })];
 let posit = null, positFocal = 0;
 
 function drawFrame(img) {
@@ -124,7 +124,7 @@ function track(imageData, w, h) {
   if (!posit || positFocal !== f) { posit = new POS.Posit(1, f); positFocal = f; }
   camera.fov = 2 * Math.atan(h / 2 / f) * 180 / Math.PI; camera.aspect = w / h; camera.updateProjectionMatrix();
   let markers = [];
-  try { markers = detector.detect(imageData); } catch { markers = []; }
+  for (const d of detectors) { try { const seen = new Set(markers.map((m) => m.id)); markers.push(...d.detect(imageData).filter((m) => !seen.has(m.id))); } catch { /* ignore */ } }
   const now = performance.now();
   for (const m of markers) {
     if (m.id < 0 || m.id >= MARKERS) continue;
@@ -145,6 +145,9 @@ function track(imageData, w, h) {
   let any = false;
   for (const a of anchors) { a.visible = now - a.userData.seen < 300; any ||= a.visible; }
   updateAudio();
+  const seenIds = anchors.map((a, i) => a.visible ? i : -1).filter((i) => i >= 0);
+  const empty = seenIds.filter((i) => !items.some((it) => it.visible && it.marker === i));
+  if (any && empty.length) { hint(`مارکر #${empty.join(', #')} دیده شد ولی آیتمی به آن وصل نیست — از پنل، شمارهٔ مارکر آیتم را تنظیم کنید.`); return; }
   if (!any && lastFrameAt) hint('مارکر دیده نمی‌شود — از دکمهٔ «مارکرها» یکی را نمایش دهید یا چاپ کنید.'); else hint('');
 }
 
