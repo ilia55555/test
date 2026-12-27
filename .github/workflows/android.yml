@@ -23,11 +23,6 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: gradle
-      # Same signing key every time, so a new APK installs over the old one and keeps its data.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: debug-keystore
       - run: ./gradlew assembleDebug --no-daemon
       # A release rather than an artifact: it has no storage quota and downloads straight to a phone.
       - name: Publish APK
