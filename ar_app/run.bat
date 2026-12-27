@@ -40,10 +40,17 @@ if errorlevel 1 (
 )
 echo [OK] Packages ready.
 
-rem ---- 4. Marker ----
+rem ---- 4. adb for USB mode (optional) ----
+where adb >nul 2>&1 || if not exist "platform-tools\adb.exe" (
+    echo [*] Downloading Android platform-tools for USB mode...
+    powershell -NoProfile -Command "try{Invoke-WebRequest https://dl.google.com/android/repository/platform-tools-latest-windows.zip -OutFile pt.zip; Expand-Archive pt.zip -DestinationPath . -Force; Remove-Item pt.zip}catch{exit 1}" || echo [!] adb download failed; Wi-Fi mode only.
+)
+echo [i] USB: enable USB debugging on the phone and connect the cable before continuing.
+
+rem ---- 5. Marker ----
 if not exist marker_0.png %PY% ar_app.py --marker
 
-rem ---- 5. Run ----
+rem ---- 6. Run ----
 echo.
 echo Camera source: press Enter = phone via SecretChat QR
 echo   or type 0 for webcam, or a stream URL

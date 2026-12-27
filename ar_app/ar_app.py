@@ -37,15 +37,38 @@ def draw_cube(frame, rvec, tvec, K, dist):
     cv2.drawContours(frame, [p[4:]], -1, (0, 0, 255), 3)
 
 
-def lan_ip():
+def lan_ips():
+    """All private IPv4 addresses of this PC (Wi-Fi/Ethernet first, VPN-ish last)."""
+    import ipaddress
+    found = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            found.add(info[4][0])
+    except OSError:
+        pass
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("10.255.255.255", 1))  # no packet is sent
-        return s.getsockname()[0]
+        found.add(s.getsockname()[0])
     except OSError:
-        return "127.0.0.1"
+        pass
     finally:
         s.close()
+    ips = [ip for ip in found if ipaddress.ip_address(ip).is_private and not ip.startswith("127.")]
+    rank = lambda ip: (0 if ip.startswith("192.168.") else 1 if ip.startswith("172.") else 2, ip)
+    return sorted(ips, key=rank)[:4]
+
+
+def adb_reverse(port):
+    """USB: let the phone reach this PC at 127.0.0.1:port (needs adb + USB debugging)."""
+    import shutil
+    import subprocess
+    adb = shutil.which("adb") or str(__import__("pathlib").Path(__file__).with_name("platform-tools") / "adb")
+    try:
+        r = subprocess.run([adb, "reverse", f"tcp:{port}", f"tcp:{port}"], capture_output=True, timeout=10)
+        return r.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 class PhoneLink:
@@ -57,7 +80,11 @@ class PhoneLink:
         self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.srv.bind(("0.0.0.0", 0))
         self.srv.listen(1)
-        self.payload = f"secretchat-ar://{lan_ip()}:{self.srv.getsockname()[1]}/{self.token}"
+        port = self.srv.getsockname()[1]
+        self.usb = adb_reverse(port)
+        hosts = (["127.0.0.1"] if self.usb else []) + lan_ips()
+        self.payload = f"secretchat-ar://{','.join(hosts) or '127.0.0.1'}:{port}/{self.token}"
+        print("USB (adb reverse):", "on" if self.usb else "off", "| hosts:", hosts)
         self.frame = None
         self.connected = False
         threading.Thread(target=self._serve, daemon=True).start()
