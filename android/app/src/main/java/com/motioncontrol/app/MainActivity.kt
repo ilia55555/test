@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
             bar.weighted(column(8).apply {
                 gravity = Gravity.CENTER
                 addView(ImageView(context).apply { setImageDrawable(icon(t.icon, color)) })
-                addView(text(t.title, 12f, color))
+                full(text(t.title, 12f, color).apply { gravity = Gravity.CENTER }, 2)
                 setOnClickListener { tab = t; scroll.scrollTo(0, 0); build() }
             })
         }
@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         section("دکمه‌های ثابت روی صفحه") {
-            item("ویرایش دکمه‌ها", "برای بازی: هر حرکت یک نقطهٔ ثابت صفحه را لمس می‌کند. تعداد: ${p.controls.size}") {
+            item("ویرایش دکمه‌ها", "برای بازی: هر حرکت یک نقطهٔ ثابت صفحه را لمس می‌کند. تعداد: ${p.controls.size.fa()}") {
                 ControlService.instance?.openEditor() ?: toast("اول سرویس دسترس‌پذیری را روشن کنید")
             }
         }
@@ -142,8 +142,8 @@ class MainActivity : ComponentActivity() {
 
     private fun summary(p: Profile) = listOfNotNull(
         "نشانگر".takeIf { p.cursor.enabled },
-        "${p.bindings.size} حرکت".takeIf { p.bindings.isNotEmpty() },
-        "${p.controls.size} دکمهٔ ثابت".takeIf { p.controls.isNotEmpty() },
+        "${p.bindings.size.fa()} حرکت".takeIf { p.bindings.isNotEmpty() },
+        "${p.controls.size.fa()} دکمهٔ ثابت".takeIf { p.controls.isNotEmpty() },
     ).joinToString("، ").ifEmpty { "خالی" }
 
     /** The on/off card, or whichever permission is still missing. */

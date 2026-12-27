@@ -79,7 +79,7 @@ class RecordActivity : ComponentActivity() {
     private fun record() {
         if (busy) return
         busy = true
-        for (i in 3 downTo 1) handler.postDelayed({ preview.message = "$i" }, (3 - i) * 1000L)
+        for (i in 3 downTo 1) handler.postDelayed({ preview.message = i.fa() }, (3 - i) * 1000L)
         handler.postDelayed({
             preview.message = if (motion) "حرکت را انجام دهید" else "ثابت نگه دارید"
             samples = mutableListOf()
@@ -90,7 +90,7 @@ class RecordActivity : ComponentActivity() {
     private fun finishRecording() {
         val recorded = samples.orEmpty()
         samples = null
-        val title = name.ifBlank { "حرکت ${Store.gestures.size + 1}" }
+        val title = name.ifBlank { "حرکت ${(Store.gestures.size + 1).fa()}" }
         val g = if (motion) Motion.record(title, side, recorded, Store.newId())
         else Pose.record(title, side, recorded.map { it.second }, Store.newId())
         if (g != null) {

@@ -48,7 +48,8 @@ class ControlPainter(view: View) {
             ControlType.SWIPE -> canvas.drawLine(x, y, x + c.direction.dx * 2 * r, y + c.direction.dy * 2 * r, line)
             ControlType.BUTTON -> Unit
         }
-        canvas.drawText(c.label, x, y + label.textSize / 3, label)
+        val drop = if (c.type == ControlType.LOOK) r * 0.6f else 0f // clear of the cross
+        canvas.drawText(c.label, x, y + drop + label.textSize / 3, label)
     }
 
     fun status(canvas: Canvas, s: String, w: Int) {

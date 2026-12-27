@@ -71,6 +71,9 @@ private class IconDrawable(icon: Icon, private val size: Int, color: Int) : Draw
 
 fun Context.icon(icon: Icon, color: Int = Color.WHITE, size: Int = 24): Drawable = IconDrawable(icon, dp(size), color)
 
+/** Persian digits. */
+fun Int.fa() = toString().map { if (it in '0'..'9') '۰' + (it - '0') else it }.joinToString("")
+
 fun Context.dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
 
 fun Context.rounded(color: Int, radius: Int = 12) = GradientDrawable().apply {
@@ -166,7 +169,7 @@ fun LinearLayout.toggle(title: String, caption: String?, value: Boolean, set: (B
 
 /** A titled slider over [min]..[max]. */
 fun LinearLayout.slider(title: String, min: Float, max: Float, value: Float, onChange: (Float) -> Unit) {
-    fun caption(v: Float) = "$title: ${(v * 100).roundToInt()}٪"
+    fun caption(v: Float) = "$title: ${(v * 100).roundToInt().fa()}٪"
     val box = context.column().apply { setPadding(context.dp(12), context.dp(8), context.dp(12), context.dp(8)) }
     val label = context.text(caption(value), 14f)
     box.full(label)
