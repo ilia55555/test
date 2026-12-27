@@ -54,7 +54,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(bigButton("اتصال با IP", Color.rgb(80, 90, 130)) { ipEdit.text.toString().trim().takeIf { it.isNotEmpty() }?.let { start(false, it) } })
         root.addView(title(
             "راهنما:\n۱. هر دو گوشی به یک وای‌فای (یا هات‌اسپات یکی از گوشی‌ها) وصل شوند.\n" +
-            "۲. یک نفر «ساخت بازی» را بزند و دیگری از لیست، بازی را انتخاب کند.\n" +
+            "۲. یک نفر «ساخت بازی» را بزند و بقیه (هر تعداد) از لیست به بازی بپیوندند و تیم انتخاب کنند.\n" +
             "۳. حریف را در کادر دوربین بگیرید؛ بدنش به‌طور خودکار شناسایی می‌شود.\n" +
             "۴. از هم فاصله بگیرید، علامت وسط صفحه را روی سر یا بدن حریف ببرید و شلیک کنید!", 13f, Color.rgb(190, 200, 225)
         ).apply { gravity = Gravity.START; setPadding(0, (24 * dp).toInt(), 0, 0) })

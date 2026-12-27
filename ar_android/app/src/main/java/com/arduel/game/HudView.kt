@@ -20,6 +20,8 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD; setShadowLayer(6f, 0f, 2f, Color.BLACK) }
     val fireBtn = RectF(); val reloadBtn = RectF(); val exitBtn = RectF(); val scanBtn = RectF(); val startBtn = RectF()
+    private val teamBtn = arrayOf(RectF(), RectF()); private val renameBtn = arrayOf(RectF(), RectF())
+    private val chips = java.util.concurrent.CopyOnWriteArrayList<Pair<Int, RectF>>()
     private var firePointer = -1
     private val rnd = java.util.Random()
     private val cracks = ArrayList<Path>()
@@ -40,8 +42,13 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> when {
                 exitBtn.contains(x, y) -> g.finish()
                 !g.playing -> when {
-                    scanBtn.contains(x, y) -> g.startScan()
+                    scanBtn.contains(x, y) -> if (g.scanTargetId >= 0) g.startScan(g.scanTargetId)
                     startBtn.contains(x, y) -> g.pressReady()
+                    teamBtn[0].contains(x, y) -> g.chooseTeam(0)
+                    teamBtn[1].contains(x, y) -> g.chooseTeam(1)
+                    renameBtn[0].contains(x, y) -> g.renameTeam(0)
+                    renameBtn[1].contains(x, y) -> g.renameTeam(1)
+                    else -> chips.firstOrNull { it.second.contains(x, y) }?.let { g.scanTargetId = it.first }
                 }
                 fireBtn.contains(x, y) -> { firePointer = e.getPointerId(i); g.triggerDown = true }
                 reloadBtn.contains(x, y) -> g.requestReload()
@@ -85,8 +92,8 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
             // HP bar over head
             val bw = 90 * dp; val by = t.head.y - t.headR - 26 * dp
             p.style = Paint.Style.FILL; p.color = Color.argb(160, 0, 0, 0); c.drawRoundRect(t.head.x - bw / 2 - 2 * dp, by - 2 * dp, t.head.x + bw / 2 + 2 * dp, by + 10 * dp, 6 * dp, 6 * dp, p)
-            p.color = Color.rgb(255, 70, 70); c.drawRoundRect(t.head.x - bw / 2, by, t.head.x - bw / 2 + bw * g.remoteHp / 100f, by + 8 * dp, 4 * dp, 4 * dp, p)
-            txt.textSize = 13 * dp; txt.textAlign = Paint.Align.CENTER; c.drawText(g.peerName, t.head.x, by - 6 * dp, txt)
+            p.color = Color.rgb(255, 70, 70); c.drawRoundRect(t.head.x - bw / 2, by, t.head.x - bw / 2 + bw * (g.targetPlayer()?.hp ?: 0) / 100f, by + 8 * dp, 4 * dp, 4 * dp, p)
+            txt.textSize = 13 * dp; txt.textAlign = Paint.Align.CENTER; c.drawText("${g.targetPlayer()?.name ?: ""} · ${g.distanceM.toInt()}m", t.head.x, by - 6 * dp, txt)
         }
 
         // --- tracers (my shot: from gun muzzle to crosshair)
@@ -130,7 +137,22 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
         }
         txt.alpha = 255; txt.color = Color.WHITE
 
-        // --- hurt effects: red vignette + cracks + direction-less pulse
+        // --- incoming-damage direction arrows
+        for (d in g.damageDirs) {
+            val life = 1f - (now - d.born) / 1500f; if (life <= 0f) continue
+            val rel = Math.toRadians(((d.bearing - g.azimuth + 540f) % 360f - 180f).toDouble()).toFloat()
+            val rad = min(w, h) * .36f
+            c.save(); c.translate(cx, cy); c.rotate(Math.toDegrees(rel.toDouble()).toFloat())
+            p.style = Paint.Style.FILL; p.color = Color.argb((230 * life).toInt(), 255, 40, 40)
+            c.drawPath(Path().apply { moveTo(0f, -rad - 34 * dp); lineTo(22 * dp, -rad); lineTo(-22 * dp, -rad); close() }, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 6 * dp; p.color = Color.argb((160 * life).toInt(), 255, 40, 40)
+            c.drawArc(RectF(-rad, -rad, rad, rad), -110f, 40f, false, p)
+            c.restore()
+        }
+        // quick red flash
+        val fl = ((180 - (now - g.hurtTime)).coerceAtLeast(0) / 180f)
+        if (fl > 0) { p.style = Paint.Style.FILL; p.color = Color.argb((90 * fl).toInt(), 255, 0, 0); c.drawRect(0f, 0f, w, h, p) }
+        // --- hurt effects: red vignette + cracks
         val hurt = ((600 - (now - g.hurtTime)).coerceAtLeast(0) / 600f)
         if (hurt > 0) {
             p.style = Paint.Style.FILL
@@ -161,12 +183,20 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
         p.style = Paint.Style.FILL
         p.shader = LinearGradient(0f, 0f, 0f, 130 * dp, Color.argb(190, 0, 0, 0), Color.TRANSPARENT, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w, 130 * dp, p); p.shader = null
-        // score
+        // team score
+        val tc = GameActivity.TEAM_COLORS
         txt.textAlign = Paint.Align.CENTER; txt.textSize = 30 * dp
-        c.drawText("${g.kills}   :   ${g.deaths}", w / 2, 72 * dp, txt)
-        txt.textSize = 12 * dp; txt.color = Color.rgb(120, 220, 255); c.drawText("شما", w / 2 - 50 * dp, 90 * dp, txt)
-        txt.color = Color.rgb(255, 120, 120); c.drawText(g.peerName.take(12), w / 2 + 50 * dp, 90 * dp, txt); txt.color = Color.WHITE
-        txt.textSize = 12 * dp; txt.color = Color.rgb(200, 210, 235); c.drawText(g.statusLine(now), w / 2, 112 * dp, txt); txt.color = Color.WHITE
+        txt.color = tc[0]; c.drawText("${g.teamScore(0)}", w / 2 - 40 * dp, 72 * dp, txt)
+        txt.color = Color.WHITE; c.drawText(":", w / 2, 70 * dp, txt)
+        txt.color = tc[1]; c.drawText("${g.teamScore(1)}", w / 2 + 40 * dp, 72 * dp, txt)
+        txt.textSize = 12 * dp
+        txt.color = tc[0]; c.drawText(g.hub.teamNames[0].take(14), w / 2 - 70 * dp, 92 * dp, txt)
+        txt.color = tc[1]; c.drawText(g.hub.teamNames[1].take(14), w / 2 + 70 * dp, 92 * dp, txt)
+        txt.color = Color.rgb(200, 210, 235); c.drawText(g.statusLine(), w / 2, 114 * dp, txt); txt.color = Color.WHITE
+        // kill feed (top-right)
+        txt.textAlign = Paint.Align.RIGHT; txt.textSize = 12 * dp
+        g.feed.forEachIndexed { i, f -> txt.color = f.color; c.drawText(f.text, w - 12 * dp, 150 * dp + i * 18 * dp, txt) }
+        txt.color = Color.WHITE
         // exit
         p.color = Color.argb(150, 20, 25, 45); c.drawRoundRect(exitBtn, 12 * dp, 12 * dp, p)
         p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f * dp; p.color = Color.WHITE
@@ -223,28 +253,61 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
         txt.textAlign = Paint.Align.CENTER; txt.textSize = 18 * dp; c.drawText(label, r.centerX(), r.centerY() + 6 * dp, txt)
     }
 
-    /** Pre-game layer: scan the opponent, then press ready. */
+    /** Pre-game layer: teams, scan every enemy, then ready. */
     private fun drawScan(c: Canvas, w: Float, h: Float, now: Long) {
-        val cx = w / 2; val gy = h * .5f
-        // guide frame
-        val fw = w * .55f; val fh = h * .5f
-        val r = RectF(cx - fw / 2, gy - fh / 2, cx + fw / 2, gy + fh / 2)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 3 * dp
-        p.color = if (g.scanning) Color.rgb(25, 200, 255) else Color.argb(180, 255, 255, 255)
-        val k = 36 * dp
-        for ((x, y, sx, sy) in listOf(arrayOf(r.left, r.top, 1f, 1f), arrayOf(r.right, r.top, -1f, 1f), arrayOf(r.left, r.bottom, 1f, -1f), arrayOf(r.right, r.bottom, -1f, -1f)))
-            { c.drawLine(x, y, x + k * sx, y, p); c.drawLine(x, y, x, y + k * sy, p) }
-        if (g.scanning) {
-            val ly = r.top + (r.height() * ((now % 1400) / 1400f))
-            p.shader = LinearGradient(0f, ly - 30 * dp, 0f, ly, Color.TRANSPARENT, Color.argb(200, 25, 200, 255), Shader.TileMode.CLAMP)
-            p.style = Paint.Style.FILL; c.drawRect(r.left, ly - 30 * dp, r.right, ly, p); p.shader = null
-            p.style = Paint.Style.STROKE; p.strokeWidth = 6 * dp; p.color = Color.rgb(25, 200, 255)
-            c.drawArc(RectF(cx - 40 * dp, r.bottom + 14 * dp, cx + 40 * dp, r.bottom + 94 * dp), -90f, 360f * g.scanProgress, false, p)
+        val cx = w / 2
+        val tc = GameActivity.TEAM_COLORS
+        // team panels
+        val top = 130 * dp; val pw = (w - 36 * dp) / 2
+        for (t in 0..1) {
+            val x0 = 12 * dp + t * (pw + 12 * dp)
+            val members = g.hub.players.values.filter { it.team == t }.sortedBy { it.id }
+            val ph = 70 * dp + members.size * 20 * dp
+            val r = RectF(x0, top, x0 + pw, top + ph); teamBtn[t].set(r)
+            val mine = g.myTeam == t
+            p.style = Paint.Style.FILL; p.color = Color.argb(if (mine) 200 else 140, 15, 20, 38); c.drawRoundRect(r, 14 * dp, 14 * dp, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = (if (mine) 3 else 1.5f) * dp; p.color = tc[t]; c.drawRoundRect(r, 14 * dp, 14 * dp, p)
+            txt.textAlign = Paint.Align.CENTER; txt.textSize = 16 * dp; txt.color = tc[t]
+            c.drawText(g.hub.teamNames[t].take(14), r.centerX(), top + 26 * dp, txt)
+            renameBtn[t].set(r.right - 40 * dp, top + 4 * dp, r.right - 4 * dp, top + 36 * dp)
+            txt.textSize = 15 * dp; txt.color = Color.WHITE; c.drawText("✏", renameBtn[t].centerX(), renameBtn[t].centerY() + 6 * dp, txt)
+            txt.textSize = 13 * dp
+            members.forEachIndexed { i, m -> c.drawText((if (m.ready) "✔ " else "") + m.name + if (m.id == g.hub.myId) " (شما)" else "", r.centerX(), top + 50 * dp + i * 20 * dp, txt) }
+            txt.color = Color.rgb(170, 180, 205); c.drawText(if (mine) "تیم شما" else "لمس = پیوستن", r.centerX(), r.bottom - 8 * dp, txt); txt.color = Color.WHITE
         }
-        txt.textAlign = Paint.Align.CENTER; txt.textSize = 17 * dp
-        c.drawText(g.scanHint(), cx, r.top - 18 * dp, txt)
-        button(c, scanBtn, if (g.hasSignature) "🔁 اسکن دوباره حریف" else "📷 اسکن حریف", Color.rgb(25, 140, 255), !g.scanning)
-        button(c, startBtn, if (g.iAmReady) "منتظر آمادگی حریف…" else "✔ آماده‌ام — شروع", Color.rgb(30, 170, 90), g.hasSignature && !g.iAmReady && g.peerConnected)
+        // enemy chips
+        val enemies = g.enemies
+        var y = top + 70 * dp + g.hub.players.size.coerceAtLeast(1) * 20 * dp + 14 * dp
+        chips.clear()
+        if (g.scanTargetId !in enemies.map { it.id }) g.scanTargetId = enemies.firstOrNull { !g.signatures.containsKey(it.id) }?.id ?: enemies.firstOrNull()?.id ?: -1
+        txt.textAlign = Paint.Align.CENTER; txt.textSize = 14 * dp
+        c.drawText(if (enemies.isEmpty()) "هنوز دشمنی در تیم مقابل نیست" else "دشمنان (برای اسکن انتخاب کنید):", cx, y, txt)
+        y += 10 * dp
+        var x = 12 * dp
+        for (e in enemies) {
+            val label = (if (g.signatures.containsKey(e.id)) "✔ " else "◯ ") + e.name
+            txt.textSize = 14 * dp; val tw = txt.measureText(label) + 24 * dp
+            if (x + tw > w - 12 * dp) { x = 12 * dp; y += 40 * dp }
+            val r = RectF(x, y, x + tw, y + 34 * dp); chips += e.id to r
+            p.style = Paint.Style.FILL; p.color = if (e.id == g.scanTargetId) tc[e.team] else Color.argb(160, 30, 35, 55); c.drawRoundRect(r, 17 * dp, 17 * dp, p)
+            c.drawText(label, r.centerX(), r.centerY() + 5 * dp, txt)
+            x += tw + 8 * dp
+        }
+        // scanning frame
+        if (g.scanning) {
+            val fr = RectF(cx - w * .3f, h * .42f, cx + w * .3f, h - 210 * dp)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 3 * dp; p.color = Color.rgb(25, 200, 255); c.drawRoundRect(fr, 16 * dp, 16 * dp, p)
+            val ly = fr.top + fr.height() * ((now % 1400) / 1400f)
+            p.style = Paint.Style.FILL; p.shader = LinearGradient(0f, ly - 30 * dp, 0f, ly, Color.TRANSPARENT, Color.argb(200, 25, 200, 255), Shader.TileMode.CLAMP)
+            c.drawRect(fr.left, ly - 30 * dp, fr.right, ly, p); p.shader = null
+            p.style = Paint.Style.STROKE; p.strokeWidth = 6 * dp
+            c.drawArc(RectF(cx - 30 * dp, fr.bottom - 70 * dp, cx + 30 * dp, fr.bottom - 10 * dp), -90f, 360f * g.scanProgress, false, p)
+            txt.textSize = 16 * dp; c.drawText(if (g.target == null) "بدن کامل ${g.hub.players[g.scanTargetId]?.name ?: ""} را در کادر بگیرید" else "در حال اسکن ${g.hub.players[g.scanTargetId]?.name ?: ""}…", cx, fr.top - 10 * dp, txt)
+        }
+        val tName = g.hub.players[g.scanTargetId]?.name ?: ""
+        button(c, scanBtn, if (g.scanning) "در حال اسکن…" else if (g.signatures.containsKey(g.scanTargetId)) "🔁 اسکن دوباره $tName" else "📷 اسکن $tName", Color.rgb(25, 140, 255), !g.scanning && g.scanTargetId >= 0)
+        val ready = g.hub.me?.ready == true
+        button(c, startBtn, if (ready) "منتظر بقیه بازیکنان…" else if (!g.allScanned) "اول همه دشمنان را اسکن کنید" else "✔ آماده‌ام", Color.rgb(30, 170, 90), g.allScanned && !ready)
     }
 
     private fun drawGun(c: Canvas, w: Float, h: Float, recoil: Float, since: Long) {
