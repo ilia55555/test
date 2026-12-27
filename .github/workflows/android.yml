@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # to publish the APK as a release
 
 jobs:
   build:
@@ -29,8 +29,12 @@ jobs:
           path: ~/.android/debug.keystore
           key: debug-keystore
       - run: ./gradlew assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: motion-control-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+      # A release rather than an artifact: it has no storage quota and downloads straight to a phone.
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk motion-control.apk
+          gh release view android-latest >/dev/null 2>&1 ||
+            gh release create android-latest --prerelease --target "$GITHUB_SHA" --title "Android APK" --notes "Latest automatic build."
+          gh release upload android-latest motion-control.apk --clobber

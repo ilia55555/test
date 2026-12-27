@@ -3,7 +3,7 @@
 اپ نیتیو (Kotlin) که حرکت دست، سر و بدن را با دوربین جلو تشخیص می‌دهد و به لمس صفحه تبدیل می‌کند. روت لازم نیست. اندروید ۸ به بالا.
 
 ## نصب
-بدون Android Studio: در گیت‌هاب، تب **Actions** ← آخرین اجرای سبز **Android APK** ← پایین صفحه `motion-control-apk` را دانلود کنید، از حالت zip خارج کنید و `app-debug.apk` را روی گوشی نصب کنید. با هر تغییر، APK خودکار ساخته می‌شود.
+بدون Android Studio: با گوشی فایل `motion-control.apk` را از [Releases](https://github.com/ilia55555/test/releases/tag/android-latest) دانلود و نصب کنید. با هر تغییر، APK خودکار از نو ساخته می‌شود.
 
 یا پوشهٔ `android` را در Android Studio باز کنید و Run را بزنید.
 
