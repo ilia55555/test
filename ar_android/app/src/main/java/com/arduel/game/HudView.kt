@@ -266,7 +266,7 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
             val r = RectF(x0, top, x0 + pw, top + ph); teamBtn[t].set(r)
             val mine = g.myTeam == t
             p.style = Paint.Style.FILL; p.color = Color.argb(if (mine) 200 else 140, 15, 20, 38); c.drawRoundRect(r, 14 * dp, 14 * dp, p)
-            p.style = Paint.Style.STROKE; p.strokeWidth = (if (mine) 3 else 1.5f) * dp; p.color = tc[t]; c.drawRoundRect(r, 14 * dp, 14 * dp, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = (if (mine) 3f else 1.5f) * dp; p.color = tc[t]; c.drawRoundRect(r, 14 * dp, 14 * dp, p)
             txt.textAlign = Paint.Align.CENTER; txt.textSize = 16 * dp; txt.color = tc[t]
             c.drawText(g.hub.teamNames[t].take(14), r.centerX(), top + 26 * dp, txt)
             renameBtn[t].set(r.right - 40 * dp, top + 4 * dp, r.right - 4 * dp, top + 36 * dp)
