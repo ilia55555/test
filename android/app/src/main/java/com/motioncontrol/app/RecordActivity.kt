@@ -1,28 +1,20 @@
 package com.motioncontrol.app
 
-import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.activity.ComponentActivity
-import kotlin.math.min
 
 /** Records new gestures and shows live which ones are recognised. */
 class RecordActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
-    private lateinit var preview: PreviewView
+    private lateinit var preview: CameraView
     private lateinit var root: LinearLayout
     private lateinit var form: LinearLayout
     private lateinit var tracker: Tracker
@@ -40,9 +32,9 @@ class RecordActivity : ComponentActivity() {
         Store.load(this)
         TrackingService.stop(this) // only one user of the camera at a time
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        preview = PreviewView(this)
-        form = column(12)
-        root = LinearLayout(this)
+        preview = CameraView(this, 20f).apply { message = "در حال روشن شدن دوربین…" }
+        form = column(16)
+        root = LinearLayout(this).apply { setBackgroundColor(BACKGROUND) }
         root.addView(preview)
         root.addView(ScrollView(this).apply { addView(form) })
         setContentView(root)
@@ -107,6 +99,7 @@ class RecordActivity : ComponentActivity() {
             recognizer = Recognizer(Store.gestures.toList())
             name = ""
             buildForm()
+            offerAction(g)
         }
         preview.message = when {
             g != null -> "ثبت شد: $title"
@@ -119,79 +112,34 @@ class RecordActivity : ComponentActivity() {
 
     private fun buildForm(): Unit = with(form) {
         removeAllViews()
-        val input = EditText(context).apply {
-            hint = "نام حرکت (مثلاً: شلیک)"
-            setText(name)
-            setSingleLine()
-        }
+        val field = input(name, "نام حرکت، مثلاً: کلیک")
         fun rebuild(change: () -> Unit) {
             if (busy) return
-            name = input.text.toString()
+            name = field.text.toString()
             change()
             buildForm()
         }
-        full(input)
+        full(field)
         choices("با کدام عضو", Side.entries, side, { it.title }) { rebuild { side = it } }
-        choices("نوع", listOf(false, true), motion, { if (it) "حرکت (مثل تکان دادن)" else "حالت ثابت (مثل مشت)" }) {
+        choices("چه نوعی", listOf(false, true), motion, { if (it) "حرکت (مثل تکان دادن)" else "حالت ثابت (مثل مشت)" }) {
             rebuild { motion = it }
         }
-        full(button("● ضبط (بعد از ۳ ثانیه)", ACCENT) { name = input.text.toString(); record() }, 8)
-        full(text("حرکت‌های من", 17f), 12)
-        if (Store.gestures.isEmpty()) full(text("هنوز چیزی ثبت نشده است.", 14f))
-        for (g in Store.gestures.toList()) {
-            val card = column(8).apply { background = rounded(CARD) }
-            val head = row()
-            head.weighted(text("${g.name} - ${g.side.title} - ${if (g.isMotion) "حرکت" else "حالت ثابت"}"))
-            head.addView(button("حذف", DANGER) {
-                rebuild {
-                    Store.deleteGesture(g)
-                    Store.save(context)
-                    recognizer = Recognizer(Store.gestures.toList())
-                }
-            })
-            card.full(head)
-            card.slider("آسان‌گیری در تشخیص", 0.1f, 0.6f, g.tolerance) { g.tolerance = it }
-            full(card, 8)
-        }
+        full(button("ضبط (بعد از ۳ ثانیه)", ACCENT) { name = field.text.toString(); record() }, 12)
+        full(button("بستن") { finish() }, 8)
     }
 
-    /** Camera picture with the tracked points on it. */
-    private class PreviewView(context: Context) : View(context) {
-        var message = "در حال روشن شدن دوربین…"
-            set(v) { field = v; invalidate() }
-        private var frame: Frame? = null
-        private var bitmap: Bitmap? = null
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        private val density = resources.displayMetrics.density
-
-        fun show(f: Frame, b: Bitmap) {
-            frame = f
-            bitmap = b
-            invalidate()
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            bitmap?.let { b ->
-                val s = min(width.toFloat() / b.width, height.toFloat() / b.height)
-                val left = (width - b.width * s) / 2
-                val top = (height - b.height * s) / 2
-                canvas.drawBitmap(b, null, RectF(left, top, left + b.width * s, top + b.height * s), paint)
-                val unit = b.height * s // landmarks are in units of image height
-                fun points(t: Track?, color: Int) {
-                    paint.color = color
-                    if (t != null) for (i in 0 until t.pts.size / 3)
-                        canvas.drawCircle(left + t.pts[i * 3] * unit, top + t.pts[i * 3 + 1] * unit, 3 * density, paint)
-                }
-                points(frame?.body, Color.LTGRAY)
-                points(frame?.left, Color.YELLOW)
-                points(frame?.right, ACCENT)
+    /** A recording does nothing by itself, so offer to give it a job straight away. */
+    private fun offerAction(g: Gesture) {
+        val profile = Store.active
+        sheet("«${g.name}» چه کاری انجام دهد؟") { close ->
+            item("فعلاً هیچ", "بعداً از صفحهٔ خانه تعیین می‌کنم", MUTED) { close() }
+            for (a in Action.entries) item(a.title, a.hint) {
+                close()
+                profile.bindings += Binding(Store.newId(), g.id, a)
+                if (a.needsCursor) profile.cursor.enabled = true
+                Store.save(this@RecordActivity)
+                preview.message = "${g.name}: ${a.title}"
             }
-            paint.color = Color.WHITE
-            paint.textAlign = Paint.Align.CENTER
-            paint.textSize = 20 * density
-            paint.setShadowLayer(4 * density, 0f, 0f, Color.BLACK)
-            message.split("\n").forEachIndexed { i, s -> canvas.drawText(s, width / 2f, (36 + i * 28) * density, paint) }
-            paint.clearShadowLayer()
         }
     }
 }

@@ -51,7 +51,29 @@ class ControlPainter(view: View) {
         canvas.drawText(c.label, x, y + label.textSize / 3, label)
     }
 
-    fun status(canvas: Canvas, s: String, w: Int) = canvas.drawText(s, w / 2f, 24 * density, label)
+    fun status(canvas: Canvas, s: String, w: Int) {
+        val half = label.measureText(s) / 2 + 14 * density
+        fill.color = 0xCC181D25.toInt()
+        canvas.drawRoundRect(w / 2f - half, 40 * density, w / 2f + half, 72 * density, 16 * density, 16 * density, fill)
+        canvas.drawText(s, w / 2f, 61 * density, label)
+    }
+
+    fun cursor(canvas: Canvas, x: Float, y: Float, touching: Boolean, active: Boolean, progress: Float) {
+        val r = (if (touching) 11 else 16) * density
+        fill.color = if (touching) ACCENT else Color.BLACK
+        fill.alpha = if (touching) 220 else 70
+        canvas.drawCircle(x, y, r, fill)
+        line.color = if (active) ACCENT else Color.LTGRAY
+        line.alpha = 255
+        canvas.drawCircle(x, y, r, line)
+        fill.color = Color.WHITE
+        canvas.drawCircle(x, y, 3 * density, fill)
+        if (progress > 0.15f) {
+            line.color = Color.WHITE
+            val o = r + 5 * density
+            canvas.drawArc(x - o, y - o, x + o, y + o, -90f, 360 * progress, false, line)
+        }
+    }
 }
 
 /** Full-screen layout editor shown over the game: drag controls, tap one to configure it. */
@@ -60,7 +82,7 @@ class EditorView(context: Context, private val profile: Profile, private val onD
     private val board = Board()
     private val toolbar = context.row()
     private val panel = ScrollView(context).apply {
-        background = context.rounded(0xF01C232A.toInt())
+        background = context.rounded(0xF0181D25.toInt())
         visibility = View.GONE
         isClickable = true // keep touches from reaching the board behind
     }
@@ -71,7 +93,8 @@ class EditorView(context: Context, private val profile: Profile, private val onD
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         isFocusableInTouchMode = true
         addView(board, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        toolbar.background = context.rounded(0xE61C232A.toInt())
+        toolbar.background = context.rounded(0xF0181D25.toInt(), 20)
+        context.dp(6).let { toolbar.setPadding(it, it, it, it) }
         toolbar.addView(context.button("ذخیره", ACCENT) { onDone() })
         toolbar.addView(context.button("+ افزودن") { showAdd() })
         addView(toolbar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
@@ -179,7 +202,7 @@ class EditorView(context: Context, private val profile: Profile, private val onD
             select(c)
         })
         full(context.text("حرکت‌های ثبت‌شدهٔ من", 14f), 6)
-        if (Store.gestures.isEmpty()) full(context.text("هنوز چیزی ثبت نشده؛ از صفحهٔ اصلی اپ ثبت کنید.", 13f))
+        if (Store.gestures.isEmpty()) full(context.text("هنوز چیزی ثبت نشده؛ از بخش حرکت‌ها در اپ ثبت کنید.", 13f))
         Store.gestures.forEach { option(it.id) }
         full(context.text("حرکت‌های آماده", 14f), 6)
         for (side in listOf(Side.RIGHT, Side.LEFT)) BuiltIn.entries.forEach { option(it.id(side)) }

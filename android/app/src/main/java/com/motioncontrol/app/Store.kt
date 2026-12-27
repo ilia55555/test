@@ -5,7 +5,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-class Profile(val id: String, var name: String, val controls: MutableList<Control>)
+/** A way of using the phone: cursor, gesture actions and optional fixed on-screen buttons. */
+class Profile(
+    val id: String,
+    var name: String,
+    val controls: MutableList<Control> = mutableListOf(),
+    val cursor: Cursor = Cursor(),
+    val bindings: MutableList<Binding> = mutableListOf(),
+)
 
 /** Everything the user configures, kept in one JSON preference. Main thread only. */
 object Store {
@@ -15,6 +22,11 @@ object Store {
     var swapHands = false
     var useGpu = true
     var showControls = true
+    var showCamera = true
+    /** Camera box: width in dp and top-left corner in pixels. */
+    var cameraWidth = 130
+    var cameraX = 0
+    var cameraY = 300
     private var loaded = false
 
     val active get() = profiles.first { it.id == activeId }
@@ -35,8 +47,9 @@ object Store {
         profiles.clear()
         prefs(c).getString("data", null)?.let { fromJson(JSONObject(it)) }
         if (profiles.isEmpty()) {
+            profiles += everydayPreset()
+            profiles += mediaPreset()
             profiles += shooterPreset()
-            profiles += Profile(newId(), "خالی", mutableListOf())
         }
         if (profiles.none { it.id == activeId }) activeId = profiles[0].id
     }
@@ -45,8 +58,35 @@ object Store {
 
     fun deleteGesture(g: Gesture) {
         gestures.remove(g)
-        profiles.flatMap { it.controls }.filter { it.gestureId == g.id }.forEach { it.gestureId = null }
+        for (p in profiles) {
+            p.controls.filter { it.gestureId == g.id }.forEach { it.gestureId = null }
+            p.bindings.removeAll { it.gestureId == g.id }
+        }
     }
+
+    private fun bind(side: Side, shape: BuiltIn, action: Action) = Binding(newId(), shape.id(side), action)
+
+    fun everydayPreset() = Profile(
+        newId(), "استفادهٔ روزمره", cursor = Cursor(enabled = true), bindings = mutableListOf(
+            bind(Side.RIGHT, BuiltIn.PINCH, Action.TOUCH),
+            bind(Side.RIGHT, BuiltIn.VICTORY, Action.SCROLL),
+            bind(Side.LEFT, BuiltIn.FIST, Action.BACK),
+            bind(Side.LEFT, BuiltIn.VICTORY, Action.HOME),
+            bind(Side.LEFT, BuiltIn.THREE, Action.RECENTS),
+            bind(Side.LEFT, BuiltIn.THUMB, Action.RECENTER),
+        )
+    )
+
+    fun mediaPreset() = Profile(
+        newId(), "مطالعه و ویدیو", bindings = mutableListOf(
+            bind(Side.RIGHT, BuiltIn.POINT, Action.PAGE_DOWN),
+            bind(Side.RIGHT, BuiltIn.VICTORY, Action.PAGE_UP),
+            bind(Side.RIGHT, BuiltIn.FIST, Action.PLAY_PAUSE),
+            bind(Side.RIGHT, BuiltIn.THUMB, Action.VOLUME_UP),
+            bind(Side.LEFT, BuiltIn.THUMB, Action.VOLUME_DOWN),
+            bind(Side.LEFT, BuiltIn.FIST, Action.BACK),
+        )
+    )
 
     /** Starting point for landscape shooters such as COD Mobile; positions are meant to be dragged into place. */
     fun shooterPreset(): Profile {
@@ -66,14 +106,21 @@ object Store {
     }
 
     fun toJson(): JSONObject = JSONObject()
-        .put("activeId", activeId).put("swapHands", swapHands).put("useGpu", useGpu).put("showControls", showControls)
+        .put("activeId", activeId).put("version", 2).put("swapSides", swapHands).put("useGpu", useGpu).put("showControls", showControls)
+        .put("showCamera", showCamera).put("cameraWidth", cameraWidth).put("cameraX", cameraX).put("cameraY", cameraY)
         .put("gestures", JSONArray(gestures.map { g ->
             JSONObject().put("id", g.id).put("name", g.name).put("side", g.side.name).put("motion", g.isMotion)
                 .put("data", JSONArray(g.data.map { it.toDouble() })).put("visible", JSONArray(g.visible.toList()))
                 .put("duration", g.durationMs).put("tolerance", g.tolerance.toDouble())
         }))
         .put("profiles", JSONArray(profiles.map { p ->
-            JSONObject().put("id", p.id).put("name", p.name).put("controls", JSONArray(p.controls.map { c ->
+            JSONObject().put("id", p.id).put("name", p.name)
+                .put("cursor", JSONObject().put("enabled", p.cursor.enabled).put("pointer", p.cursor.pointer.name)
+                    .put("speed", p.cursor.speed.toDouble()).put("dwell", p.cursor.dwell))
+                .put("bindings", JSONArray(p.bindings.map {
+                    JSONObject().put("id", it.id).put("gesture", it.gestureId).put("action", it.action.name)
+                }))
+                .put("controls", JSONArray(p.controls.map { c ->
                 JSONObject().put("id", c.id).put("label", c.label).put("type", c.type.name)
                     .put("x", c.x.toDouble()).put("y", c.y.toDouble()).put("size", c.size.toDouble())
                     .putOpt("gesture", c.gestureId).put("mode", c.mode.name).put("direction", c.direction.name)
@@ -84,7 +131,12 @@ object Store {
 
     fun fromJson(o: JSONObject) {
         activeId = o.getString("activeId")
-        swapHands = o.getBoolean("swapHands")
+        // Version 1 had left and right reversed, so its "swapHands" switch is dropped on purpose.
+        swapHands = o.optBoolean("swapSides", false)
+        showCamera = o.optBoolean("showCamera", true)
+        cameraWidth = o.optInt("cameraWidth", cameraWidth)
+        cameraX = o.optInt("cameraX", cameraX)
+        cameraY = o.optInt("cameraY", cameraY)
         useGpu = o.getBoolean("useGpu")
         showControls = o.getBoolean("showControls")
         gestures.clear()
@@ -107,7 +159,16 @@ object Store {
                     Direction.valueOf(c.getString("direction")), Pointer.valueOf(c.getString("pointer")),
                     f("sensitivity"), f("deadZone"), c.getBoolean("continuous"),
                 )
+            }.toMutableList(), p.optJSONObject("cursor")?.let {
+                Cursor(it.getBoolean("enabled"), Pointer.valueOf(it.getString("pointer")), it.getDouble("speed").toFloat(), it.getBoolean("dwell"))
+            } ?: Cursor(), p.optJSONArray("bindings")?.objects().orEmpty().map {
+                Binding(it.getString("id"), it.getString("gesture"), Action.valueOf(it.getString("action")))
             }.toMutableList())
+        }
+        if (o.optInt("version", 1) < 2) {
+            profiles.add(0, everydayPreset())
+            profiles.add(1, mediaPreset())
+            activeId = profiles[0].id
         }
     }
 

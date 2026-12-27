@@ -120,8 +120,8 @@ class Tracker(
         var left: Track? = null
         var right: Track? = null
         val found = result.landmarks().mapIndexed { i, l ->
-            // The model labels hands for a mirrored image, which is what it gets.
-            val isRight = (result.handedness()[i][0].categoryName() == "Right") != swapHands
+            // On this mirrored image the model's labels come out reversed.
+            val isRight = (result.handedness()[i][0].categoryName() == "Left") != swapHands
             isRight to Track.hand(flatten(l, aspect))
         }
         if (found.size == 2 && found[0].first == found[1].first) {
