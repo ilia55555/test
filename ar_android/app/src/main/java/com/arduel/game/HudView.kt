@@ -19,16 +19,17 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
     private val dp = resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD; setShadowLayer(6f, 0f, 2f, Color.BLACK) }
-    val fireBtn = RectF(); val reloadBtn = RectF(); val exitBtn = RectF(); val fire2Btn = RectF()
+    val fireBtn = RectF(); val reloadBtn = RectF(); val exitBtn = RectF(); val scanBtn = RectF(); val startBtn = RectF()
     private var firePointer = -1
     private val rnd = java.util.Random()
     private val cracks = ArrayList<Path>()
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         val r = 48 * dp
-        fireBtn.set(w - 24 * dp - 2 * r, h - 70 * dp - 2 * r, w - 24 * dp, h - 70 * dp)
-        reloadBtn.set(fireBtn.left - 76 * dp, fireBtn.top + 30 * dp, fireBtn.left - 16 * dp, fireBtn.top + 90 * dp)
-        fire2Btn.set(24 * dp, h - 90 * dp - 1.5f * r, 24 * dp + 1.5f * r, h - 90 * dp)
+        fireBtn.set(w / 2f - r, h - 44 * dp - 2 * r, w / 2f + r, h - 44 * dp)
+        reloadBtn.set(fireBtn.right + 22 * dp, fireBtn.centerY() - 30 * dp, fireBtn.right + 82 * dp, fireBtn.centerY() + 30 * dp)
+        scanBtn.set(w / 2f - 130 * dp, h - 190 * dp, w / 2f + 130 * dp, h - 130 * dp)
+        startBtn.set(w / 2f - 130 * dp, h - 115 * dp, w / 2f + 130 * dp, h - 55 * dp)
         exitBtn.set(14 * dp, 40 * dp, 58 * dp, 84 * dp)
     }
 
@@ -37,9 +38,13 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
         val i = e.actionIndex; val x = e.getX(i); val y = e.getY(i)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> when {
-                fireBtn.contains(x, y) || fire2Btn.contains(x, y) -> { firePointer = e.getPointerId(i); g.triggerDown = true }
-                reloadBtn.contains(x, y) -> g.requestReload()
                 exitBtn.contains(x, y) -> g.finish()
+                !g.playing -> when {
+                    scanBtn.contains(x, y) -> g.startScan()
+                    startBtn.contains(x, y) -> g.pressReady()
+                }
+                fireBtn.contains(x, y) -> { firePointer = e.getPointerId(i); g.triggerDown = true }
+                reloadBtn.contains(x, y) -> g.requestReload()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL ->
                 if (e.getPointerId(i) == firePointer || e.actionMasked == MotionEvent.ACTION_CANCEL) { firePointer = -1; g.triggerDown = false }
@@ -64,18 +69,19 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
         val recoil = ((120 - (now - g.lastShot)).coerceAtLeast(0) / 120f)
 
         // --- opponent highlight
-        g.target?.let { t ->
+        g.target?.takeIf { !g.playing || g.enemyConfirmed }?.let { t ->
             val hit = now - g.hitTime < 180
             p.style = Paint.Style.STROKE; p.strokeWidth = 3 * dp; p.strokeCap = Paint.Cap.ROUND
             p.color = if (hit) Color.WHITE else Color.argb(170, 255, 60, 60)
-            for ((a, b) in t.bones) c.drawLine(a.x, a.y, b.x, b.y, p)
+            if (!g.playing) for ((a, b) in t.bones) c.drawLine(a.x, a.y, b.x, b.y, p)
             p.color = if (hit) Color.WHITE else Color.argb(200, 255, 200, 40)
-            c.drawCircle(t.head.x, t.head.y, t.headR, p)
+            if (!g.playing) c.drawCircle(t.head.x, t.head.y, t.headR, p)
             // corner brackets around body
             val r = RectF(t.body); val k = min(r.width(), r.height()) * .18f
             p.color = if (g.aimOnEnemy) Color.rgb(255, 60, 60) else Color.argb(150, 255, 255, 255); p.strokeWidth = 2.5f * dp
-            for ((x, y, sx, sy) in listOf(arrayOf(r.left, r.top, 1f, 1f), arrayOf(r.right, r.top, -1f, 1f), arrayOf(r.left, r.bottom, 1f, -1f), arrayOf(r.right, r.bottom, -1f, -1f)))
+            if (!g.playing) for ((x, y, sx, sy) in listOf(arrayOf(r.left, r.top, 1f, 1f), arrayOf(r.right, r.top, -1f, 1f), arrayOf(r.left, r.bottom, 1f, -1f), arrayOf(r.right, r.bottom, -1f, -1f)))
                 { c.drawLine(x, y, x + k * sx, y, p); c.drawLine(x, y, x, y + k * sy, p) }
+            if (!g.playing) return@let
             // HP bar over head
             val bw = 90 * dp; val by = t.head.y - t.headR - 26 * dp
             p.style = Paint.Style.FILL; p.color = Color.argb(160, 0, 0, 0); c.drawRoundRect(t.head.x - bw / 2 - 2 * dp, by - 2 * dp, t.head.x + bw / 2 + 2 * dp, by + 10 * dp, 6 * dp, 6 * dp, p)
@@ -139,7 +145,7 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
         if (now - g.enemyShotTime < 250) { p.style = Paint.Style.STROKE; p.strokeWidth = 6 * dp; p.color = Color.argb(120, 255, 120, 0); c.drawRect(3 * dp, 3 * dp, w - 3 * dp, h - 3 * dp, p) }
 
         drawTopBar(c, w, now)
-        drawControls(c, now)
+        if (g.playing) drawControls(c, now) else drawScan(c, w, h, now)
 
         // --- big center messages
         val msg = g.centerMessage(now)
@@ -186,7 +192,7 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
         for (i in 0 until GameActivity.MAG) { p.color = if (i < g.ammo && !reloading) Color.rgb(255, 200, 60) else Color.argb(90, 255, 255, 255); val x = fireBtn.right - i * 9 * dp; c.drawRoundRect(x - 5 * dp, fireBtn.top - 14 * dp, x, fireBtn.top - 4 * dp, 2 * dp, 2 * dp, p) }
 
         // fire buttons
-        for (b in listOf(fireBtn, fire2Btn)) {
+        for (b in listOf(fireBtn)) {
             val pressed = g.triggerDown
             p.style = Paint.Style.FILL
             p.shader = RadialGradient(b.centerX(), b.centerY(), b.width() / 2, Color.argb(if (pressed) 240 else 190, 255, 70, 60), Color.argb(if (pressed) 240 else 190, 150, 10, 20), Shader.TileMode.CLAMP)
@@ -209,6 +215,36 @@ class HudView(context: Context, private val g: GameActivity) : View(context) {
         p.color = Color.WHITE; p.strokeWidth = 3 * dp; c.drawArc(r, 30f, 280f, false, p)
         val ax = r.centerX() + r.width() / 2 * cos(Math.toRadians(30.0)).toFloat(); val ay = r.centerY() + r.height() / 2 * sin(Math.toRadians(30.0)).toFloat()
         p.style = Paint.Style.FILL; c.drawPath(Path().apply { moveTo(ax + 6 * dp, ay - 2 * dp); lineTo(ax - 4 * dp, ay - 4 * dp); lineTo(ax + 2 * dp, ay + 6 * dp); close() }, p)
+    }
+
+    private fun button(c: Canvas, r: RectF, label: String, color: Int, enabled: Boolean) {
+        p.style = Paint.Style.FILL; p.color = if (enabled) color else Color.argb(150, 70, 75, 90)
+        c.drawRoundRect(r, r.height() / 2, r.height() / 2, p)
+        txt.textAlign = Paint.Align.CENTER; txt.textSize = 18 * dp; c.drawText(label, r.centerX(), r.centerY() + 6 * dp, txt)
+    }
+
+    /** Pre-game layer: scan the opponent, then press ready. */
+    private fun drawScan(c: Canvas, w: Float, h: Float, now: Long) {
+        val cx = w / 2; val gy = h * .5f
+        // guide frame
+        val fw = w * .55f; val fh = h * .5f
+        val r = RectF(cx - fw / 2, gy - fh / 2, cx + fw / 2, gy + fh / 2)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3 * dp
+        p.color = if (g.scanning) Color.rgb(25, 200, 255) else Color.argb(180, 255, 255, 255)
+        val k = 36 * dp
+        for ((x, y, sx, sy) in listOf(arrayOf(r.left, r.top, 1f, 1f), arrayOf(r.right, r.top, -1f, 1f), arrayOf(r.left, r.bottom, 1f, -1f), arrayOf(r.right, r.bottom, -1f, -1f)))
+            { c.drawLine(x, y, x + k * sx, y, p); c.drawLine(x, y, x, y + k * sy, p) }
+        if (g.scanning) {
+            val ly = r.top + (r.height() * ((now % 1400) / 1400f))
+            p.shader = LinearGradient(0f, ly - 30 * dp, 0f, ly, Color.TRANSPARENT, Color.argb(200, 25, 200, 255), Shader.TileMode.CLAMP)
+            p.style = Paint.Style.FILL; c.drawRect(r.left, ly - 30 * dp, r.right, ly, p); p.shader = null
+            p.style = Paint.Style.STROKE; p.strokeWidth = 6 * dp; p.color = Color.rgb(25, 200, 255)
+            c.drawArc(RectF(cx - 40 * dp, r.bottom + 14 * dp, cx + 40 * dp, r.bottom + 94 * dp), -90f, 360f * g.scanProgress, false, p)
+        }
+        txt.textAlign = Paint.Align.CENTER; txt.textSize = 17 * dp
+        c.drawText(g.scanHint(), cx, r.top - 18 * dp, txt)
+        button(c, scanBtn, if (g.hasSignature) "🔁 اسکن دوباره حریف" else "📷 اسکن حریف", Color.rgb(25, 140, 255), !g.scanning)
+        button(c, startBtn, if (g.iAmReady) "منتظر آمادگی حریف…" else "✔ آماده‌ام — شروع", Color.rgb(30, 170, 90), g.hasSignature && !g.iAmReady && g.peerConnected)
     }
 
     private fun drawGun(c: Canvas, w: Float, h: Float, recoil: Float, since: Long) {
