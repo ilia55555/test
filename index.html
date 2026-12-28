@@ -18,6 +18,8 @@ body.playing.mouse{cursor:none}
 #hp{height:12px;border:1px solid #d6ffe6;background:rgba(0,20,12,.5);padding:2px}
 #hp i{display:block;height:100%;width:100%;background:#5dffa0;transition:width .2s,background .2s}
 [hidden]{display:none!important}
+#blk{position:fixed;inset:0;pointer-events:none;opacity:0;background:#000}
+#red{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(rgba(190,0,0,.35),rgba(150,0,0,.95))}
 #gz{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(rgba(0,0,0,.15) 8%,rgba(0,0,0,.94) 62%)}
 #menu{touch-action:pan-y;position:fixed;inset:0;display:flex;align-items:center;justify-content:flex-start;overflow:auto;padding:max(20px,env(safe-area-inset-top)) max(6vw,env(safe-area-inset-right)) 20px max(6vw,env(safe-area-inset-left));
   background:linear-gradient(270deg,rgba(8,18,28,.86),rgba(8,18,28,.5) 45%,transparent 75%)}
@@ -37,8 +39,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .chips button:disabled{opacity:.4;cursor:default}
 #setP,#hanP{margin:6px 0 16px}
 .opt{display:grid;grid-template-columns:104px 1fr;align-items:center;gap:4px 12px;margin-bottom:6px;font-size:14px}.opt .chips{margin:0}
+.tabs{border-bottom:1px solid #6d8696;padding-bottom:8px}
+.sec{font-size:13px;color:#ffd070;margin-bottom:6px}
 .note{line-height:1.7;font-size:14px;color:#cfdde6;margin-bottom:10px}
-.bars{margin-bottom:14px;font-size:13px}.bar{display:grid;grid-template-columns:78px 1fr 60px;gap:10px;align-items:center;margin-bottom:5px}
+.bars{margin-bottom:14px;font-size:13px}.bar{display:grid;grid-template-columns:88px 1fr 60px;gap:10px;align-items:center;margin-bottom:5px}
 .bar .tr{height:7px;background:rgba(255,255,255,.16)}.bar .f{height:100%;background:#5dffa0;transition:width .25s}.bar .v{direction:ltr;text-align:left;font:700 12px ui-monospace,Consolas,monospace}
 .stores{display:flex;flex-wrap:wrap;gap:4px 16px;direction:ltr;justify-content:flex-end;font:700 13px ui-monospace,Consolas,monospace;color:#ffd070}
 #fade{position:fixed;inset:0;background:#05080b;opacity:0;pointer-events:none;transition:opacity .6s}#fade.on{opacity:1}
@@ -65,7 +69,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #bPause{display:none;position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));width:42px;height:42px;border-radius:6px;pointer-events:auto}
 .playing.touch #bPause{display:grid}
 .touch .desk{display:none!important}
-@media (max-height:480px){#keys{font-size:12px;margin-top:12px;gap:3px 12px}#sub{margin-bottom:10px;line-height:1.5}h1{font-size:30px}.opt{margin-bottom:4px}
+@media (max-height:480px){.bars{margin-bottom:6px}.bar{margin-bottom:1px}.note{line-height:1.45;margin-bottom:6px}.tabs{padding-bottom:5px;margin-bottom:6px}.sec{margin-bottom:2px}#hanP{margin:0 0 4px}#hanP .chips{margin-bottom:5px}#hanP .chips button{padding:5px 12px}#keys{font-size:12px;margin-top:12px;gap:3px 12px}#sub{margin-bottom:10px;line-height:1.5}h1{font-size:30px}.opt{margin-bottom:4px}
   #bUp{bottom:196px}}
 </style>
 </head>
@@ -73,6 +77,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 <canvas id="gl"></canvas>
 <canvas id="hud"></canvas>
 <div id="gz"></div>
+<div id="red"></div>
+<div id="blk"></div>
 <div id="flash"></div>
 <div id="brief"><b id="bT"></b><span id="bD"></span></div>
 <div id="fade"></div>
@@ -686,8 +692,8 @@ class Ribbon {
 const store = { get(k, d) { try { const v = localStorage.getItem('ace-' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('ace-' + k, v); } catch (e) { } } };
 // read live every frame, so a change in the middle of a fight applies at once
 const LEVELS = [ // dmg: harm to the player, sk: added enemy skill, gap: time between missiles, turn: enemy missile agility, cm: extra countermeasure effect
-  { t: 'آسان', dmg: .45, sk: -.3, gap: 1.7, turn: .8, cm: .4, gloc: 0 }, { t: 'معمولی', dmg: .75, sk: -.1, gap: 1.2, turn: .92, cm: .25, gloc: 1 },
-  { t: 'سخت', dmg: 1.05, sk: .05, gap: .95, turn: 1, cm: .1, gloc: 1 }, { t: 'آس', dmg: 1.4, sk: .2, gap: .7, turn: 1.1, cm: 0, gloc: 1 }];
+  { t: 'آسان', dmg: .45, sk: -.3, gap: 1.7, turn: .8, cm: .4 }, { t: 'معمولی', dmg: .75, sk: -.1, gap: 1.2, turn: .92, cm: .25 },
+  { t: 'سخت', dmg: 1.05, sk: .05, gap: .95, turn: 1, cm: .1 }, { t: 'آس', dmg: 1.4, sk: .2, gap: .7, turn: 1.1, cm: 0 }];
 const OPT = { level: clamp(+store.get('level', 1) || 0, 0, 3), sens: clamp(+store.get('sens', 1) || 1, .5, 1.6), vol: clamp(+store.get('vol', 1), 0, 1), gfx: store.get('gfx', 'auto'), invert: store.get('inv', '0') === '1' };
 const lvl = () => LEVELS[OPT.level], sk = e => clamp(e.skill + lvl().sk, .1, 1.1);
 
@@ -719,7 +725,16 @@ const JETS = {
     { t: 'بمب خوشه‌ای', s: [['rbk', 4, 1], ['r73', 2, 1]] },
     { t: 'راکت و بمب', s: [['s8', 40, 1], ['fab', 2, 1], ['r73', 2, 1]] }] }
 };
-const pick = { jet: JETS[store.get('jet', 'f22')] ? store.get('jet', 'f22') : 'f22', f22: clamp(+store.get('load-f22', 0) || 0, 0, 3), mig: clamp(+store.get('load-mig', 0) || 0, 0, 3) };
+// tol: load the pilot can hold, loc: seconds unconscious, hand: control response, aim: gun, lock: seeker work, cm: countermeasure timing
+const PILOTS = [
+  { t: 'سپهر', c: 'ORBIT', d: 'متعادل و قابل اعتماد. نقطه‌ی ضعف مشخصی ندارد.', tol: 7.4, loc: 3.4, hand: 1, aim: 1, lock: 1, cm: 0 },
+  { t: 'آرش', c: 'TALON', d: 'بهترین در نبرد نزدیک: دست سریع و تیربار دقیق. ولی زیر فشار زود بیهوش می‌شود و دیر به هوش می‌آید.', tol: 6.6, loc: 4.6, hand: 1.22, aim: 1.5, lock: 1, cm: 0 },
+  { t: 'کاوه', c: 'ANVIL', d: 'فشار بالا را بیشتر از همه تحمل می‌کند و زود به هوش می‌آید. دستش روی فرمان کندتر است.', tol: 8.1, loc: 2.4, hand: .86, aim: .9, lock: .95, cm: 0 },
+  { t: 'نیلوفر', c: 'LYNX', d: 'استاد رادار و موشک: خیلی سریع قفل می‌کند. در نبرد نزدیک معمولی است.', tol: 7.1, loc: 3.6, hand: .94, aim: .85, lock: 1.6, cm: .04 },
+  { t: 'سیمرغ', c: 'GHOST', d: 'متخصص فرار: فلر و چف را درست سر وقت رها می‌کند. در حمله کندتر است.', tol: 7.6, loc: 3.2, hand: 1.06, aim: .8, lock: .8, cm: .22 }
+];
+const enduro = p => 1 / ((9 - p.tol + .8) * .11); // seconds at 9 g before blacking out
+const pick = { pilot: clamp(+store.get('pilot', 0) || 0, 0, PILOTS.length - 1), jet: JETS[store.get('jet', 'f22')] ? store.get('jet', 'f22') : 'f22', f22: clamp(+store.get('load-f22', 0) || 0, 0, 3), mig: clamp(+store.get('load-mig', 0) || 0, 0, 3) };
 const hasBombs = l => l.s.some(([w]) => !W_[w].air);
 
 /* ============================ aircraft ============================ */
@@ -745,7 +760,7 @@ class Aircraft {
     this.mesh = this.jet.root; this.pos = this.mesh.position; this.q = this.mesh.quaternion; scene.add(this.mesh);
     this.vel = new V3(); this.fwd = new V3(0, 0, -1); this.up = new V3(0, 1, 0); this.right = new V3(1, 0, 0);
     this.rp = this.rr = this.ry = 0; this.speed = 240; this.throttle = .6; this.ab = false; this.hp = 100; this.alive = true; this.gunT = 0; this.load = 0; this.hitT = 0;
-    this.wt = kind === 'mig' ? .05 : 0; this.drag = kind === 'mig' ? .03 : 0; this.gLim = this.perf.g; this.sig = this.perf.sig; this.stores = []; this.stalled = false; this.gz = 0;
+    this.wt = kind === 'mig' ? .05 : 0; this.drag = kind === 'mig' ? .03 : 0; this.gLim = this.perf.g; this.sig = this.perf.sig; this.stores = []; this.stalled = false; this.pilot = PILOTS[0]; this.gz = this.gn = this.loc = this.daze = this.tire = 0;
     this.in = { pitch: 0, roll: 0, yaw: 0, brake: false }; this.ribbons = this.jet.tips.map(() => new Ribbon());
     this.cone = new THREE.Mesh(CONE_GEO, new THREE.ShaderMaterial({ uniforms: { uK: { value: 0 }, uTime }, ...CONE_SH })); this.cone.renderOrder = 6; this.cone.visible = false; this.mesh.add(this.cone);
   }
@@ -755,9 +770,9 @@ class Aircraft {
     // below corner speed the wing limits the turn, above it the g limit does
     const gl = Math.min(this.gLim, lerp(P.g, P.gFast, sstep(300, 345, v))), kg = 1 - this.wt * .7, peak = (P.g - 1) * GK / P.corner;
     let rate = Math.min(peak * v / P.corner * kg + P.tvc * (1 - sstep(130, P.corner + 20, v)) * clamp(this.throttle + .4, 0, 1), (gl - 1) * GK / v);
-    if (this.gz >= 1) rate *= .45; // pilot greyed out
+    rate *= 1 - .5 * clamp(this.daze / 3); // still dazed after waking up
     const auth = clamp(v / 190, .45, 1), tp = I.pitch * rate * (I.pitch < 0 ? .4 : 1);
-    this.rp += (tp - this.rp) * damp(5, dt); this.rr += (I.roll * P.roll * (1 - this.wt * .9) * (.55 + .45 * auth) - this.rr) * damp(6, dt); this.ry += (I.yaw * P.yaw - this.ry) * damp(4, dt);
+    this.rp += (tp - this.rp) * damp(5 * this.pilot.hand, dt); this.rr += (I.roll * P.roll * lerp(1, this.pilot.hand, .5) * (1 - this.wt * .9) * (.55 + .45 * auth) - this.rr) * damp(6 * this.pilot.hand, dt); this.ry += (I.yaw * P.yaw - this.ry) * damp(4, dt);
     this.q.multiply(_dq.setFromAxisAngle(_ax.set(1, 0, 0), this.rp * dt)).multiply(_dq.setFromAxisAngle(_ax.set(0, 0, 1), -this.rr * dt)).multiply(_dq.setFromAxisAngle(_ax.set(0, 1, 0), -this.ry * dt));
     if (this === player) { // banking turns the nose, like coordinated flight
       _t1.set(1, 0, 0).applyQuaternion(this.q); const f = _t2.set(0, 0, -1).applyQuaternion(this.q);
@@ -771,7 +786,7 @@ class Aircraft {
     this.speed += (target - v) * (I.brake ? .55 : (this.ab ? P.accAB : P.acc) * (1 - this.wt)) * dt - this.fwd.y * 16 * dt - P.bleed * (Math.abs(this.rp) * v / GK) ** 2 * 250 / Math.max(v, 150) * (1 + this.wt) * dt;
     this.speed = clamp(this.speed, 75, 520); this.vel.copy(this.fwd).multiplyScalar(this.speed);
     this.pos.addScaledVector(this.vel, dt);
-    this.load = 1 + Math.abs(this.rp) * this.speed / GK; if (this === player) this.gz = lvl().gloc && this.alive ? clamp(this.gz + (this.load > 7.6 ? (this.load - 6.8) * .11 : -.4) * dt, 0, 1.15) : 0; this.hitT = Math.max(0, this.hitT - dt);
+    this.load = 1 + this.rp * this.speed / GK; this.strain(dt); this.hitT = Math.max(0, this.hitT - dt);
   }
   visuals(dt) {
     const ck = this.alive ? sstep(305, 345, this.speed) * (1 - sstep(380, 430, this.speed)) : 0, cu = this.cone.material.uniforms.uK;
@@ -794,6 +809,13 @@ class Aircraft {
       while (this.smT > step) { this.smT -= step; const b = -this.smT, c = this.alive ? .22 : .06; smoke.add(this.pos.x + this.vel.x * b - this.fwd.x * 7, this.pos.y + this.vel.y * b - this.fwd.y * 7, this.pos.z + this.vel.z * b - this.fwd.z * 7, rnd(-4, 4), rnd(4), rnd(-4, 4), 2.2, c, c, c, .5, 2.5, 13, 1);
         if (!this.alive) fire.add(this.pos.x + this.vel.x * b, this.pos.y + this.vel.y * b, this.pos.z + this.vel.z * b, rnd(-6, 6), rnd(-6, 6), rnd(-6, 6), .45, 1, .5, .12, .8, 5, 9, 1); }
     }
+  }
+  strain(dt) { // blood leaves the head under load; past the limit the pilot is unconscious and the jet flies on alone
+    if (!this.alive) return; const p = this.pilot, L = this.load, tol = p.tol - this.tire * 1.6; this.daze = Math.max(0, this.daze - dt);
+    if (this.loc > 0) { if ((this.loc -= dt) <= 0) { this.loc = 0; this.gz = .7; this.daze = 3; } return; }
+    this.tire = clamp(this.tire + (L > p.tol - 1.5 ? .045 : -.03) * dt); // repeated hard turns wear the pilot down
+    this.gz = Math.max(0, this.gz + (L > tol ? (L - tol + .8) * .11 : -.3 * (1 - this.tire * .6)) * dt); this.gn = clamp(this.gn + (L < -1.2 ? (-.6 - L) * .5 : -.6) * dt);
+    if (this.gz >= 1) { this.gz = 1; this.loc = p.loc; if (this === player) { S.lock = 0; S.rip = 0; } }
   }
   arm(load) { // hang the chosen stores; bays inside the F-22 stay closed
     this.stores = []; if (this.jet.rack) { this.jet.rack.visible = false; } if (this.hung) this.mesh.remove(this.hung); this.hung = new THREE.Group(); this.mesh.add(this.hung);
@@ -962,7 +984,7 @@ function dropFlares(ac) {
   }
   const f = flares[flares.length - 3];
   // flares pull heat seekers; the chaff in the same release only works well on radar missiles while flying across their path
-  for (const k of missiles) if (k.tgt === ac && k.pos.distanceTo(ac.pos) < 3200) { const beam = Math.abs(ac.fwd.dot(_t1.copy(k.pos).sub(ac.pos).normalize())) < .45, c = k.w.seek === 'ir' ? k.w.cm : beam ? .6 : .15; if (Math.random() < c + (ac === player ? lvl().cm : 0)) k.tgt = f; }
+  for (const k of missiles) if (k.tgt === ac && k.pos.distanceTo(ac.pos) < 3200) { const beam = Math.abs(ac.fwd.dot(_t1.copy(k.pos).sub(ac.pos).normalize())) < .45, c = k.w.seek === 'ir' ? k.w.cm : beam ? .6 : .15; if (Math.random() < c + (ac === player ? lvl().cm + player.pilot.cm : 0)) k.tgt = f; }
 }
 function stepFlares(dt) {
   for (let i = flares.length - 1; i >= 0; i--) {
@@ -976,7 +998,7 @@ function stepFlares(dt) {
 /* ============================ synthesised audio ============================ */
 const SND = (() => {
   let C = null, out, nb, E, on = true; try { on = localStorage.getItem('ace-snd') !== '0'; } catch (e) { }
-  let gunAt = -9, enGunAt = -9, enGunVol = 0, lockT = 0, warnT = 0, pullT = 0, voices = 0;
+  let gunAt = -9, enGunAt = -9, enGunVol = 0, lockT = 0, warnT = 0, pullT = 0, brT = 0, hbT = 0, voices = 0;
   const G = (v, to) => { const n = C.createGain(); n.gain.value = v; n.connect(to || out); return n; };
   const F = (type, f, q, to) => { const n = C.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.connect(to); return n; };
   const N = to => { const s = C.createBufferSource(); s.buffer = nb; s.loop = true; s.connect(to); s.start(0, Math.random() * 1.5); return s; };
@@ -1036,8 +1058,8 @@ const SND = (() => {
     tick() { tone({ vol: .05, f0: 2100, f1: 1700, len: .04, type: 'square' }); },
     good() { [523, 659, 784, 1047].forEach((f, i) => tone({ vol: .13, f0: f, f1: f, len: .5, at: i * .11, type: 'triangle' })); },
     update(dt) {
-      if (!C) return; const live = S.mode === 'play' || S.mode === 'dead', p = player, now = C.currentTime;
-      set(out.gain, on && live ? .8 * OPT.vol : 0, .06); if (!live) return;
+      if (!C) return; const p0 = player, live = S.mode === 'play' || S.mode === 'dead', p = player, now = C.currentTime;
+      set(out.gain, on && live ? .8 * OPT.vol * (p0.alive && p0.loc > 0 ? .12 : 1) : 0, p0.loc > 0 ? .25 : .06); if (!live) return;
       const a = p.alive ? 1 : 0, th = p.throttle, ab = p.abK || 0, sp = clamp((p.speed - 95) / 365, 0, 1), inside = S.view === 2 ? .6 : 1;
       set(E.roarG.gain, a * (.16 + th * .2 + ab * .16) * inside); set(E.roar.frequency, 110 + th * 130 + ab * 90);
       set(E.bodyG.gain, a * (.05 + th * .1 + ab * .05) * inside); set(E.body.frequency, 260 + th * 320 + sp * 120);
@@ -1046,6 +1068,10 @@ const SND = (() => {
       set(E.gun.gain, now - gunAt < .09 ? .26 : 0, .012); set(E.enGun.gain, now - enGunAt < .1 ? .3 * enGunVol : 0, .015);
       let n = null, nd = 1e9; for (const e of enemies) if (e.alive) { const d = e.pos.distanceTo(camera.position); if (d < nd) { nd = d; n = e; } }
       if (n && nd < 1400) { const w = where(n.pos), cl = -_t1.copy(n.vel).sub(p.vel).dot(_t2.copy(n.pos).sub(camera.position).divideScalar(nd || 1)); set(E.foeG.gain, .5 / (1 + (nd / 130) ** 2)); set(E.foe.frequency, 420 * clamp(1 + cl / 600, .5, 2)); if (E.foeP.pan) set(E.foeP.pan, w.pan); } else set(E.foeG.gain, 0);
+      if (a && S.mode === 'play') {
+        if ((brT -= dt) <= 0 && !p.loc && (p.load > 6 || p.gz > .25 || p.daze)) { brT = 1.15 - p.gz * .4; burst({ vol: .1 + p.gz * .12, type: 'bandpass', f0: 700, f1: 1500, q: 1.6, len: .3, att: .12 }); burst({ vol: .13 + p.gz * .14, type: 'bandpass', f0: 1200, f1: 420, q: 1.3, len: .45, att: .05, at: .42 }); }
+        if ((hbT -= dt) <= 0 && (p.gz > .35 || p.loc > 0)) { hbT = p.loc ? .95 : .72 - p.gz * .25; const v = p.loc ? 1.6 : .2 + p.gz * .3; tone({ vol: v, f0: 62, f1: 38, len: .16 }); tone({ vol: v * .7, f0: 54, f1: 34, len: .18, at: .2 }); }
+      }
       // lock-on: pulses while acquiring, steady tone when ready
       lockT += dt; const L = a && S.tgt ? S.lock : 0; E.lock.frequency.value = L >= 1 ? 1320 : 880; set(E.lockG.gain, L >= 1 ? .03 : L > .02 && lockT % (.3 - L * .16) < .06 ? .045 : 0, .006);
       let md = 1e9; for (const k of missiles) if (!k.mine && k.tgt === p) md = Math.min(md, k.pos.distanceTo(p.pos)); const spike = a && md > 1e8 && foes().some(e => e.alive && ((e.ai && e.ai.lock > .8) || e.lock > .8));
@@ -1074,7 +1100,7 @@ const spawn = (() => { // look for a coastline with high mountains close by
 const say = (t, s = 2.2) => { S.msg = t; S.msgT = s; };
 
 function newPlayer(load) { // fresh jet with the chosen loadout
-  if (player) player.remove(); player = new Aircraft(pick.jet); const L = JETS[pick.jet].loads; player.arm(L[load === undefined ? pick[pick.jet] : load]); fullStores();
+  if (player) player.remove(); player = new Aircraft(pick.jet); player.pilot = PILOTS[pick.pilot]; const L = JETS[pick.jet].loads; player.arm(L[load === undefined ? pick[pick.jet] : load]); fullStores();
 }
 function fullStores() { for (const e of player.stores) { e.n = e.max; e.m.forEach(m => m.visible = true); } player.weigh(); S.ammo = JETS[player.kind].gun; S.flares = JETS[player.kind].cm; }
 // a missile chasing a fleeing jet reaches less far than one fired head-on
@@ -1095,7 +1121,7 @@ function spawnMigs(n, skill) {
     const e = new Aircraft('mig'), a = Math.atan2(player.fwd.x, player.fwd.z) + rnd(-.6, .6) + (i > 2 ? Math.PI * .8 : 0), d = rnd(3600, 4800);
     e.pos.set(player.pos.x + Math.sin(a) * d, 0, player.pos.z + Math.cos(a) * d); e.pos.y = clamp(player.pos.y + rnd(-200, 500), groundAt(e.pos.x, e.pos.z) + 500, 5000);
     _t1.copy(player.pos).sub(e.pos).normalize(); e.q.setFromAxisAngle(UP, Math.atan2(-_t1.x, -_t1.z)); e.axes();
-    e.skill = skill; e.label = 'MiG-29'; e.ai = { s: 'attack', t: rnd(2, 5), jink: new V3(), jt: 0, lock: 0, cd: rnd(4, 9), burst: 0, flares: 2 + (S.wave > 2 ? 1 : 0), fcd: 0, r27: 2, r73: 3 };
+    e.skill = skill; e.label = 'MiG-29'; e.pilot = { ...PILOTS[0], tol: rnd(6.7, 7.7), nerve: rnd(.5, 1.2) }; e.ai = { s: 'attack', t: rnd(2, 5), jink: new V3(), jt: 0, lock: 0, cd: rnd(4, 9), burst: 0, flares: 2 + (S.wave > 2 ? 1 : 0), fcd: 0, r27: 2, r73: 3 };
     enemies.push(e);
   }
 }
@@ -1113,7 +1139,7 @@ function start() {
   S.wpn = Math.max(0, player.stores.findIndex(e => e.w.air)); resetInput(); spawnWave(); ui();
 }
 const fa = n => n.toLocaleString('fa');
-let panel = 'main'; // main | hangar | set
+let hTab = 'jet', panel = 'main'; // main | hangar | set
 function btn(par, t, on, f, dis) { const b = document.createElement('button'); b.textContent = t; b.className = on ? 'on' : ''; b.disabled = !!dis; b.setAttribute('aria-pressed', !!on); b.onclick = () => { b.blur(); f(); }; par.append(b); return b; }
 const div = (par, c, t) => { const d = document.createElement('div'); d.className = c; if (t) d.textContent = t; par.append(d); return d; };
 function chips() { // five stages; a second row appears once a stage holds more than one mission
@@ -1122,8 +1148,15 @@ function chips() { // five stages; a second row appears once a stage holds more 
   if (STAGES[cur.stage].list.length > 1) { const b = div(c, 'chips'); MISSIONS.forEach((m, i) => m.stage === cur.stage && btn(b, 'مأموریت ' + fa(m.no + 1) + ': ' + m.t, i === picked, () => { picked = i; ui(); }, i > unlocked)); }
 }
 function showJet() { if (S.mode !== 'menu') return; const p = player.pos.clone(), q = player.q.clone(); newPlayer(); player.pos.copy(p); player.q.copy(q); player.axes(); }
+function pilots(c) {
+  const a = div(c, 'chips'), p = PILOTS[pick.pilot]; PILOTS.forEach((o, i) => btn(a, o.t, o === p, () => { pick.pilot = i; store.set('pilot', i); if (player && S.mode === 'menu') player.pilot = o; ui(); }));
+  div(c, 'note', p.d); div(c, 'sec', 'نتیجه‌ی تست‌ها · ' + p.c); const b = div(c, 'bars'), pc = v => Math.round(v * 100) + '%';
+  for (const [t, v, x] of [['تحمل فشار 9G', enduro(p) / 6, enduro(p).toFixed(1) + ' s'], ['به هوش آمدن', 2.4 / p.loc, p.loc.toFixed(1) + ' s'], ['واکنش فرمان', p.hand / 1.22, pc(p.hand)], ['دقت تیربار', p.aim / 1.5, pc(p.aim)], ['سرعت قفل', p.lock / 1.6, pc(p.lock)], ['فرار از موشک', (.1 + p.cm) / .32, '+' + pc(p.cm)]]) { const q = div(b, 'bar'); div(q, 'l', t); div(div(q, 'tr'), 'f').style.width = clamp(v, 0, 1) * 100 + '%'; div(q, 'v', x); }
+}
 function hangar() {
   const c = $('hanP'), J = JETS[pick.jet], P = PERF[pick.jet], L = J.loads[pick[pick.jet]]; c.innerHTML = '';
+  const tb = div(c, 'chips tabs'); for (const [k, n] of [['jet', 'جنگنده'], ['pilot', 'خلبان: ' + PILOTS[pick.pilot].t]]) btn(tb, n, k === hTab, () => { hTab = k; ui(); });
+  if (hTab === 'pilot') return pilots(c);
   const a = div(c, 'chips'); for (const k in JETS) btn(a, JETS[k].t, k === pick.jet, () => { pick.jet = k; store.set('jet', k); showJet(); ui(); });
   div(c, 'note', J.d);
   let kg = 0, ext = false, heavy = false, dr = 0; for (const [id, n, o] of L.s) { kg += W_[id].kg * n; if (o) { ext = true; dr += n * (id === 's8' ? .0015 : W_[id].bomb ? .022 : .008); if (W_[id].bomb) heavy = true; } }
@@ -1149,7 +1182,7 @@ function ui() {
   vis('mis', menu && mainP); vis('sub', mainP); vis('setP', p === 'set'); vis('hanP', p === 'hangar'); vis('go', mainP || ps); vis('free', menu && mainP); vis('hang', (menu || M0 === 'over') && mainP); vis('opt', !ps && mainP);
   vis('again', ps); vis('quit', ps || (M0 === 'over' && mainP)); vis('back', !ps && !mainP); vis('keys', p === 'set' || (menu && mainP));
   if (menu && mainP) chips(); if (p === 'set') settings(); if (p === 'hangar') hangar();
-  const stat = `امتیاز ${fa(S.score)} · شکار ${fa(S.kills)} · رکورد ${fa(best)}`; $('hang').textContent = 'آشیانه: ' + JETS[pick.jet].t + '، ' + JETS[pick.jet].loads[pick[pick.jet]].t;
+  const stat = `امتیاز ${fa(S.score)} · شکار ${fa(S.kills)} · رکورد ${fa(best)}`; $('hang').textContent = 'آشیانه: ' + JETS[pick.jet].t + '، ' + JETS[pick.jet].loads[pick[pick.jet]].t + '، ' + PILOTS[pick.pilot].t;
   if (menu) { T.textContent = 'ACE COMBAT'; D.textContent = MISSIONS[picked].d; go.textContent = 'شروع مأموریت'; }
   if (ps) go.textContent = 'ادامه';
   if (M0 === 'over') { T.textContent = 'سقوط کردی'; D.textContent = (S.camp ? '' : `موج ${fa(S.wave)} · `) + stat; go.textContent = S.camp ? 'تلاش دوباره' : 'دوباره پرواز کن'; }
@@ -1177,7 +1210,7 @@ function kill(t, byPlayer) {
   if (byPlayer !== false) { S.kills++; S.score += 1000 + S.wave * 100; say('DESTROYED', 1.6); }
   if (S.tgt === t) { S.tgt = null; S.lock = 0; }
 }
-let flash = 0;
+let flash = 0, blk = 0;
 
 /* ============================ ground and naval targets ============================ */
 const gmat = (c, r = .85, m = .1) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, flatShading: true });
@@ -1376,7 +1409,8 @@ function flyToward(e, dir, dt) { // bank-and-pull steering
   const re = Math.atan2(l.x, l.y); I.roll = clamp(re * 1.7); I.pitch = clamp(ang * 2.6, 0, 1) * Math.max(0, Math.cos(re)); I.yaw = clamp(l.x * 2) * .6;
 }
 function think(e, dt) {
-  const A = e.ai, p = player; A.t -= dt; A.cd -= dt; A.fcd -= dt; A.jt -= dt;
+  if (e.loc > 0) { e.in.pitch = e.in.roll = e.in.yaw = 0; e.ab = false; e.ai.burst = e.ai.lock = 0; return; }
+  const A = e.ai, p = player; A.t -= dt; A.t0 = (A.t0 || 0) - dt; A.cd -= dt; A.fcd -= dt; A.jt -= dt;
   const dist = _to.copy(p.pos).sub(e.pos).length(); _to.divideScalar(dist || 1);
   const off = e.fwd.angleTo(_to), threat = p.alive ? p.fwd.angleTo(_t1.copy(_to).negate()) : 9;
   const inc = missiles.find(k => k.tgt === e);
@@ -1400,13 +1434,18 @@ function think(e, dt) {
       else { A.jink.crossVectors(inc ? inc.dir : p.fwd, UP).multiplyScalar(s).addScaledVector(e.fwd, .35); A.jink.y += rnd(-.45, .6); }
       A.jink.normalize();
     }
-    _d.copy(A.jink); e.throttle = 1; e.ab = A.s === 'extend';
+    _d.copy(A.jink); A.hold = (A.hold || 0) - dt;
+    if (A.s === 'evade' && threat < .4 && dist < 1300 && (A.hold > 0 || A.t0 <= 0)) { // someone is on the tail: one long hard turn, held until shaken or worn out
+      if (!A.side) { A.side = e.right.y > 0 ? -1 : 1; A.t = A.hold = rnd(4, 7); A.t0 = A.hold + rnd(7, 12); }
+      _d.crossVectors(e.fwd, UP).multiplyScalar(A.side).addScaledVector(e.fwd, .25); _d.y = e.pos.y - groundAt(e.pos.x, e.pos.z) > 900 ? -.22 : .04; // nose low keeps the speed up
+    } else A.side = A.hold = 0;
+    e.throttle = 1; e.ab = A.s === 'extend' || !!A.side;
   }
   for (const o of enemies) if (o !== e && o.alive) { const d = o.pos.distanceTo(e.pos); if (d < 160) _d.addScaledVector(_t1.copy(e.pos).sub(o.pos), 1.4 / d * (1 - d / 160)); }
   // ground avoidance wins over everything else
   let danger = 0; for (const t of [.8, 1.8, 3, 4.4]) { const y = e.pos.y + e.vel.y * t - groundAt(e.pos.x + e.vel.x * t, e.pos.z + e.vel.z * t); if (y < 230) danger = Math.max(danger, 1 - t * .14); }
   if (danger) { _d.set(e.fwd.x, 0, e.fwd.z).normalize().multiplyScalar(.8); _d.y = .5 + danger; } else if (e.pos.y > 6500) _d.y = -.5;
-  _d.normalize(); flyToward(e, _d, dt);
+  _d.normalize(); flyToward(e, _d, dt); if (e.gz > e.pilot.nerve && !danger) e.in.pitch *= .6; // disciplined pilots ease off in time
   // weapons
   if (!p.alive || danger) { A.lock = 0; return; }
   leadPoint(e, p, _t3).sub(e.pos).normalize(); const ga = e.fwd.angleTo(_t3);
@@ -1483,12 +1522,13 @@ function control(dt) {
   if (M.on) { const r = Math.min(W, H) * .42; roll += curve(clamp((M.x - W / 2) / r)) * OPT.sens; pitch += curve(clamp((H / 2 - M.y) / r)) * OPT.sens; }
   roll += curve(J.x) * OPT.sens; pitch += curve(J.y) * OPT.sens;
   if (OPT.invert) pitch = -pitch;
+  if (player.loc > 0) { I.pitch = I.roll = I.yaw = 0; I.brake = player.ab = false; player.gunT = 0; return; }
   I.pitch = clamp(pitch); I.roll = clamp(roll); I.yaw = (K.KeyE ? 1 : 0) - (K.KeyQ ? 1 : 0);
   if (!roll && Math.abs(player.fwd.y) < .75 && player.up.y > -.2) I.roll = clamp(player.right.y * .45, -.3, .3); // gentle auto-level
   const up = K.ShiftLeft || K.ShiftRight || B.up, dn = K.KeyX || B.dn;
   if (up) player.throttle = Math.min(1, player.throttle + dt * .8); if (dn) player.throttle = Math.max(0, player.throttle - dt * .8);
   player.ab = !!up && player.throttle >= 1; I.brake = !!dn;
-  if (K.Space || M.gun || B.gun) fireGun(player, dt, S.tgt, .0035, .04); else player.gunT = Math.max(0, player.gunT - dt);
+  if (K.Space || M.gun || B.gun) fireGun(player, dt, S.tgt, .0035 / player.pilot.aim, .04 * player.pilot.aim); else player.gunT = Math.max(0, player.gunT - dt);
 }
 function pickTarget() { let b = null, bs = 1e9; for (const e of foes()) if (e.alive) { const d = e.pos.distanceTo(player.pos), s = player.fwd.angleTo(_t1.copy(e.pos).sub(player.pos)) * 2600 + d + (fits(e) ? 0 : 1e6); if (s < bs) { bs = s; b = e; } } return b; }
 function cycle() { let l = foes().filter(e => e.alive && fits(e)); if (!l.length) l = foes().filter(e => e.alive); l.sort((a, b) => a.pos.distanceToSquared(player.pos) - b.pos.distanceToSquared(player.pos)); if (!l.length) return; S.tgt = l[(l.indexOf(S.tgt) + 1) % l.length]; S.lock = 0; }
@@ -1497,18 +1537,19 @@ function release(e, tgt) { // one store leaves the jet, inside ones first
   const w = e.w; e.n--; let u = null; if (w.rocket) u = e.m[e.n % e.m.length]; else if (e.n < e.out) u = e.m.find(m => m.visible); launch(player, tgt, w, u); player.weigh();
 }
 function shoot() {
-  if (S.mode !== 'play' || !player.alive) return; const e = wpn(); if (!e || e.n <= 0) return say('EMPTY', .8); if (S.wcd > 0) return; const w = e.w, ok = S.lock >= 1 && S.tgt && fits(S.tgt);
+  if (S.mode !== 'play' || !player.alive || player.loc > 0) return; const e = wpn(); if (!e || e.n <= 0) return say('EMPTY', .8); if (S.wcd > 0) return; const w = e.w, ok = S.lock >= 1 && S.tgt && fits(S.tgt);
   if (w.seek && !ok) return say(S.tgt && fits(S.tgt) ? 'NO LOCK' : w.air ? 'NO AIR TARGET' : 'NO GROUND TARGET', .9);
   S.wcd = w.gap; if (w.salvo) { S.rip = Math.min(w.salvo, e.n); S.ript = 0; S.ripe = e; } else release(e, w.seek ? S.tgt : null);
   say(w.fox || (w.rocket ? 'RIFLE' : 'BOMBS AWAY'), .9); if (e.n <= 0 && !w.salvo) swap();
 }
 function stepStores(dt) { S.wcd -= dt; if (S.rip > 0 && player.alive && (S.ript -= dt) <= 0) { S.ript = .08; S.rip--; release(S.ripe, null); if (S.ripe.n <= 0) { S.rip = 0; swap(); } } }
-function flare() { if (S.mode !== 'play' || S.flareCd > 0) return; if (S.flares <= 0) return say('NO FLARES', .8); S.flares--; S.flareCd = 1.2; SND.flare(); dropFlares(player); }
+function flare() { if (S.mode !== 'play' || player.loc > 0 || S.flareCd > 0) return; if (S.flares <= 0) return say('NO FLARES', .8); S.flares--; S.flareCd = 1.2; SND.flare(); dropFlares(player); }
 function stepLock(dt) {
+  if (player.loc > 0) return;
   if (!S.tgt || !S.tgt.alive) { S.tgt = pickTarget(); S.lock = 0; }
   const t = S.tgt; if (!t) return; const d = t.pos.distanceTo(player.pos), a = player.fwd.angleTo(_t1.copy(t.pos).sub(player.pos));
   const e = wpn(), w = e && e.w, rg = !w ? 0 : w.bomb ? Math.min(w.range, (player.pos.y - t.pos.y) * 5 + 500) : w.range * aspect(t, player);
-  if (w && w.seek && e.n > 0 && fits(t) && d < rg && a < w.cone * (S.lock >= 1 ? 1.15 : 1)) S.lock = Math.min(1, S.lock + dt / w.lock); else S.lock = Math.max(0, S.lock - dt * 2);
+  if (w && w.seek && e.n > 0 && fits(t) && d < rg && a < w.cone * (S.lock >= 1 ? 1.15 : 1)) S.lock = Math.min(1, S.lock + dt * player.pilot.lock / w.lock); else S.lock = Math.max(0, S.lock - dt * 2);
 }
 
 /* ============================ camera ============================ */
@@ -1568,7 +1609,7 @@ function drawHud() {
   const off = small ? Math.min(W * .19, 190) : 250, ex = W / 2, ey = H / 2, agl = p.pos.y - groundAt(p.pos.x, p.pos.z);
   g.strokeStyle = GRN; g.lineWidth = 1.5; g.strokeRect(ex - off - 40, ey - 14, 80, 28); g.strokeRect(ex + off - 40, ey - 14, 80, 28);
   txt(Math.round(p.speed * 1.944 * 1.4), ex - off, ey, GRN, 17); txt('KTS', ex - off, ey - 25, GRN, 11); txt(Math.round(p.pos.y * 3.28 / 10) * 10, ex + off, ey, GRN, 17); txt('ALT FT', ex + off, ey - 25, GRN, 11);
-  txt(p.ab ? 'AFTERBURNER' : 'THR ' + Math.round(p.throttle * 100) + '%', ex - off, ey + 26, p.ab ? YL : GRN, 11); txt('G ' + p.load.toFixed(1), ex - off, ey + 42, p.load > p.gLim - .6 ? YL : GRN, 11); txt('AGL ' + Math.round(agl * 3.28 / 10) * 10, ex + off, ey + 26, GRN, 11);
+  txt(p.ab ? 'AFTERBURNER' : 'THR ' + Math.round(p.throttle * 100) + '%', ex - off, ey + 26, p.ab ? YL : GRN, 11); txt('G ' + p.load.toFixed(1), ex - off, ey + 42, p.gz > .55 ? RD : p.load > p.pilot.tol ? YL : GRN, 11); if (p.gz > .1) { g.fillStyle = p.gz > .55 ? RD : YL; g.fillRect(ex - off - 40, ey + 52, 80 * Math.min(1, p.gz), 4); g.strokeRect(ex - off - 40, ey + 52, 80, 4); } txt('AGL ' + Math.round(agl * 3.28 / 10) * 10, ex + off, ey + 26, GRN, 11);
   // heading tape
   const hd = (Math.atan2(p.fwd.x, -p.fwd.z) * 57.3 + 360) % 360, ty = small ? 64 : 74, tw = Math.min(170, W * .2);
   g.save(); g.beginPath(); g.rect(W / 2 - tw, ty - 12, tw * 2, 34); g.clip();
@@ -1598,6 +1639,7 @@ function drawHud() {
   const wy = H * (small ? .3 : .27);
   if (warn < 1e9) { if (blink || warn > 1500) { txt('◄ MISSILE ►', W / 2, wy, RD, small ? 20 : 26); txt(ir ? 'HEAT  FLARE' + (TOUCH ? '' : ' [G]') + ' + BREAK' : 'RADAR  BEAM + FLARE' + (TOUCH ? '' : ' [G]'), W / 2, wy + 24, RD, 13); } }
   else if (p.stalled) { if (blink) txt('STALL', W / 2, wy, RD, small ? 22 : 28); }
+  else if (p.gz > .55 && !p.loc) { if (blink) txt('EASE OFF  G', W / 2, wy, RD, small ? 20 : 26); }
   else if (S.pull) { if (blink) txt('PULL UP', W / 2, wy, RD, small ? 22 : 28); }
   else if (foes().some(e => e.alive && (e.ai ? e.ai.lock : e.lock) > .8) && blink) txt('WARNING', W / 2, wy, YL, 18);
   if (S.msgT > 0) txt(S.msg, W / 2, H * .4, S.msg === 'HIT' || S.msg === 'DESTROYED' ? RD : '#fff', small ? 16 : 22);
@@ -1656,7 +1698,8 @@ function render(dt) {
     const t = SHR * 2 / sun.shadow.mapSize.x; _p.copy(player.pos); // shadow camera rides with the F-22
     sun.target.position.set(Math.round(_p.x / t) * t, Math.round(_p.y / t) * t, Math.round(_p.z / t) * t); sun.position.copy(sun.target.position).addScaledVector(SUN, 4500); }
   smoke.uH.value = fire.uH.value = H * pr / (2 * Math.tan(camera.fov * Math.PI / 360));
-  flash = Math.max(0, flash - dt * 1.6); $('gz').style.opacity = S.mode === 'play' ? sstep(.35, 1.05, player.gz) : 0; $('flash').style.opacity = S.mode === 'play' && player.hp < 28 ? Math.max(flash, .25 + .12 * Math.sin(uTime.value * 5)) : flash;
+  flash = Math.max(0, flash - dt * 1.6); { const on = S.mode === 'play' && player.alive, out = on && player.loc > 0; blk += ((out ? 1 : 0) - blk) * damp(out ? 5 : 1.6, dt); if (!on) blk = 0;
+    $('gz').style.opacity = on ? sstep(.3, .95, player.gz) : 0; $('red').style.opacity = on ? player.gn * .8 : 0; $('blk').style.opacity = blk; } $('flash').style.opacity = S.mode === 'play' && player.hp < 28 ? Math.max(flash, .25 + .12 * Math.sin(uTime.value * 5)) : flash;
   const v = S.mode === 'play' ? player.speed : 0; uBlur.value += (sstep(250, 460, v) * (player.ab ? 1 : .5) - uBlur.value) * damp(3, dt);
   { const H4 = postScene.children[0].material.uniforms; H4.uAsp.value = W / H; let n = 0;
     for (const a of [player, ...enemies]) { if (n > 3 || !a.alive || !a.abK || a.abK < .05) continue; const d = a.pos.distanceTo(camera.position); if (d > 900) continue;
@@ -1666,7 +1709,7 @@ function render(dt) {
   renderer.setRenderTarget(postRT); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); hudDt = dt; drawHud(); drawBars();
 }
 newPlayer(); placePlayer(); streamTerrain(player.pos, 250); if (OPT.gfx !== 'auto') applyGfx(); ui();
-if (/[?&]debug/.test(location.search)) window.ACE = { MISSIONS, STAGES, W_, JETS, OPT, pick, launch, swap, shoot, flare, stepMissiles, newPlayer, wpn, impact, ui, pause, subs, setTgt: t => { S.tgt = t; }, setP: p => { panel = p; ui(); }, spawnMigs, clearWorld, SND, setupMission, left, get grounds() { return grounds; }, sites: { coastBase, hillBase, fleetA, fleetB }, rr: () => renderer.render(scene, camera), S, K, THREE, scene, camera, update, render, start, heightAt, Aircraft, chunks, missiles, bullets, get player() { return player; }, get enemies() { return enemies; } };
+if (/[?&]debug/.test(location.search)) window.ACE = { PILOTS, enduro, MISSIONS, STAGES, W_, JETS, OPT, pick, launch, swap, shoot, flare, stepMissiles, newPlayer, wpn, impact, ui, pause, subs, setTgt: t => { S.tgt = t; }, setP: p => { panel = p; ui(); }, spawnMigs, clearWorld, SND, setupMission, left, get grounds() { return grounds; }, sites: { coastBase, hillBase, fleetA, fleetB }, rr: () => renderer.render(scene, camera), S, K, THREE, scene, camera, update, render, start, heightAt, Aircraft, chunks, missiles, bullets, get player() { return player; }, get enemies() { return enemies; } };
 requestAnimationFrame(frame);
 })();
 </script>
