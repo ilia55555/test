@@ -112,7 +112,7 @@ scene.fog = new THREE.FogExp2(HAZE, FOG_D);
 scene.add(new THREE.HemisphereLight(0x8fb0e6, 0x3a3f4a, 0.85)); // soft cool ambient
 const sun = new THREE.DirectionalLight(0xffb36b, 3.6);
 sun.castShadow = true;
-const SHR = TOUCH ? 260 : 520; sun.shadow.mapSize.set(TOUCH ? 2048 : 4096, TOUCH ? 2048 : 4096);
+const SHR = TOUCH ? 260 : 520; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 3;
 Object.assign(sun.shadow.camera, { left: -SHR, right: SHR, top: SHR, bottom: -SHR, near: 10, far: 9000 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
@@ -1056,7 +1056,7 @@ function render(dt) {
   streamTerrain(player.pos, S.mode === 'menu' ? 14 : 4);
   sea.position.set(c.x, 0, c.z); sky.position.copy(c);
   { // shadow box follows the camera, snapped to texels to avoid shimmering
-    const t = SHR * 2 / sun.shadow.mapSize.x; _p.copy(camera.position).lerp(player.pos, .5);
+    const t = SHR * 2 / sun.shadow.mapSize.x; _p.copy(player.pos); // shadow camera rides with the F-22
     sun.target.position.set(Math.round(_p.x / t) * t, Math.round(_p.y / t) * t, Math.round(_p.z / t) * t); sun.position.copy(sun.target.position).addScaledVector(SUN, 4500); }
   smoke.uH.value = fire.uH.value = H * pr / (2 * Math.tan(camera.fov * Math.PI / 360));
   flash = Math.max(0, flash - dt * 1.6); $('flash').style.opacity = S.mode === 'play' && player.hp < 28 ? Math.max(flash, .25 + .12 * Math.sin(uTime.value * 5)) : flash;
