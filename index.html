@@ -101,20 +101,20 @@ if (TOUCH) document.body.classList.add('touch');
 const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: !TOUCH, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
-renderer.shadowMap.enabled = !TOUCH;
+renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, 1, 2.5, 40000);
 const HAZE = new THREE.Color(0.50, 0.66, 0.82), ZENITH = new THREE.Color(0.06, 0.20, 0.50);
-const SUN = new V3(-0.55, 0.52, -0.65).normalize();
+const SUN = new V3(-0.62, 0.17, -0.77).normalize(); // low evening sun
 const FOG_D = 0.00012;
 scene.fog = new THREE.FogExp2(HAZE, FOG_D);
-scene.add(new THREE.HemisphereLight(0xbcd8ff, 0x6f6a55, 1.5));
-const sun = new THREE.DirectionalLight(0xfff0d8, 3.1);
-sun.castShadow = !TOUCH;
-sun.shadow.mapSize.set(1024, 1024);
-Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 90 });
-sun.shadow.bias = -0.004;
+scene.add(new THREE.HemisphereLight(0x8fb0e6, 0x3a3f4a, 0.85)); // soft cool ambient
+const sun = new THREE.DirectionalLight(0xffb36b, 3.6);
+sun.castShadow = true;
+const SHR = TOUCH ? 260 : 520; sun.shadow.mapSize.set(TOUCH ? 2048 : 4096, TOUCH ? 2048 : 4096);
+Object.assign(sun.shadow.camera, { left: -SHR, right: SHR, top: SHR, bottom: -SHR, near: 10, far: 9000 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 const uTime = { value: 0 };
 
@@ -262,7 +262,7 @@ function buildChunk(cx, cz, lod) {
   geo.setIndex(lodIndex[lod]);
   geo.computeBoundingSphere();
   const mesh = new THREE.Mesh(geo, terrainMat);
-  mesh.position.set(ox, 0, oz); mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+  mesh.receiveShadow = true; mesh.castShadow = lod < 2; mesh.position.set(ox, 0, oz); mesh.matrixAutoUpdate = false; mesh.updateMatrix();
   if (lod === 0 && hi > 20) plantTrees(mesh, ox, oz);
   return mesh;
 }
@@ -278,7 +278,7 @@ function plantTrees(mesh, ox, oz) {
   }
   im.count = c;
   if (!c) { im.dispose(); return; }
-  im.computeBoundingSphere(); mesh.add(im);
+  im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); mesh.add(im);
 }
 function dropChunk(m) { scene.remove(m); m.geometry.dispose(); m.children.forEach(c => c.dispose()); }
 function streamTerrain(p, budgetMs) {
@@ -504,7 +504,7 @@ function flameMesh(ring, len) {
   return new THREE.Mesh(q, FLAME);
 }
 function assemble(o) {
-  const root = new THREE.Group(), M = (geo, mat, par = root) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = !TOUCH; par.add(m); return m; };
+  const root = new THREE.Group(), M = (geo, mat, par = root) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; par.add(m); return m; };
   M(mergeGeos(o.body), o.skin); M(mergeGeos(o.dark), DARK); if (o.black) M(mergeGeos(o.black), BLACK);
   const can = M(new THREE.SphereGeometry(1, 20, 14).scale(...o.canopy.s), o.canopy.m); can.position.set(...o.canopy.p); can.rotation.x = o.canopy.r || 0;
   const fins = [1, -1].map(s => {
@@ -1055,7 +1055,9 @@ function render(dt) {
   camera.updateMatrixWorld(); const c = camera.position;
   streamTerrain(player.pos, S.mode === 'menu' ? 14 : 4);
   sea.position.set(c.x, 0, c.z); sky.position.copy(c);
-  sun.target.position.copy(player.pos); sun.position.copy(player.pos).addScaledVector(SUN, 45);
+  { // shadow box follows the camera, snapped to texels to avoid shimmering
+    const t = SHR * 2 / sun.shadow.mapSize.x; _p.copy(camera.position).lerp(player.pos, .5);
+    sun.target.position.set(Math.round(_p.x / t) * t, Math.round(_p.y / t) * t, Math.round(_p.z / t) * t); sun.position.copy(sun.target.position).addScaledVector(SUN, 4500); }
   smoke.uH.value = fire.uH.value = H * pr / (2 * Math.tan(camera.fov * Math.PI / 360));
   flash = Math.max(0, flash - dt * 1.6); $('flash').style.opacity = S.mode === 'play' && player.hp < 28 ? Math.max(flash, .25 + .12 * Math.sin(uTime.value * 5)) : flash;
   renderer.render(scene, camera); drawHud(); drawBars();
