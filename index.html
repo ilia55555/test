@@ -118,12 +118,27 @@ sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
 scene.add(sun, sun.target);
 const uTime = { value: 0 };
 
+/* edge motion blur: the scene renders to an HDR target, then a radial blur pass masked to the screen edges */
+const postRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: TOUCH ? 0 : 4 });
+const uBlur = { value: 0 };
+const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  uniforms: { tSrc: { value: postRT.texture }, uBlur }, depthTest: false, depthWrite: false,
+  vertexShader: 'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}',
+  fragmentShader: `uniform sampler2D tSrc;uniform float uBlur;varying vec2 vU;
+   void main(){vec2 d=vU-.5;float m=smoothstep(.22,.72,length(d*vec2(1.25,1.)))*uBlur;vec4 c=texture2D(tSrc,vU);
+    if(m>.002){vec3 a=c.rgb;for(int i=1;i<8;i++)a+=texture2D(tSrc,vU-d*m*.045*float(i)/7.).rgb;c.rgb=a/8.;}
+    gl_FragColor=c;
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+   }`
+})));
 let maxPR = Math.min(devicePixelRatio || 1, TOUCH ? 1.5 : 2), pr = maxPR, W = 1, H = 1;
 const hud = $('hud'), g = hud.getContext('2d');
 function resize() {
   W = innerWidth; H = innerHeight;
   renderer.setPixelRatio(pr); renderer.setSize(W, H, false);
-  camera.aspect = W / H; camera.updateProjectionMatrix();
+  camera.aspect = W / H; camera.updateProjectionMatrix(); postRT.setSize(Math.round(W * pr), Math.round(H * pr));
   const d = Math.min(devicePixelRatio || 1, 2);
   hud.width = W * d; hud.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
 }
@@ -613,6 +628,14 @@ const PERF = {
   mig: { pitch: .84, roll: 2.4, yaw: .3, vMin: 130, vMax: 330, vAB: 400 }
 };
 const _dq = new Q4(), _ax = new V3(), _t1 = new V3(), _t2 = new V3(), _t3 = new V3(), _iq = new Q4();
+// transonic vapour cone (Prandtl-Glauert condensation) wrapped around the fuselage
+const CONE_GEO = new THREE.CylinderGeometry(1.1, 6.2, 9, 40, 1, true).rotateX(-Math.PI / 2).translate(0, .2, -.2);
+const CONE_SH = { transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  vertexShader: 'varying vec2 vU;varying vec3 vP;void main(){vU=uv;vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `uniform float uK,uTime;varying vec2 vU;varying vec3 vP;${GLSL_NOISE}
+   void main(){float a=atan(vP.y,vP.x);float n=vn(vec2(a*6.,vU.y*5.-uTime*9.))*.6+vn(vec2(a*17.,vU.y*11.+uTime*13.))*.4;
+    float al=smoothstep(0.,.75,1.-vU.y)*smoothstep(1.,.85,1.-vU.y)*(.35+.9*n)*uK*.38;
+    gl_FragColor=vec4(vec3(.96,.97,1.),al);}` };
 class Aircraft {
   constructor(kind) {
     this.kind = kind; this.perf = PERF[kind]; this.jet = kind === 'f22' ? buildF22() : buildMig();
@@ -620,6 +643,7 @@ class Aircraft {
     this.vel = new V3(); this.fwd = new V3(0, 0, -1); this.up = new V3(0, 1, 0); this.right = new V3(1, 0, 0);
     this.rp = this.rr = this.ry = 0; this.speed = 240; this.throttle = .6; this.ab = false; this.hp = 100; this.alive = true; this.gunT = 0; this.load = 0; this.hitT = 0;
     this.in = { pitch: 0, roll: 0, yaw: 0, brake: false }; this.ribbons = this.jet.tips.map(() => new Ribbon());
+    this.cone = new THREE.Mesh(CONE_GEO, new THREE.ShaderMaterial({ uniforms: { uK: { value: 0 }, uTime }, ...CONE_SH })); this.cone.renderOrder = 6; this.cone.visible = false; this.mesh.add(this.cone);
   }
   axes() { this.fwd.set(0, 0, -1).applyQuaternion(this.q); this.up.set(0, 1, 0).applyQuaternion(this.q); this.right.set(1, 0, 0).applyQuaternion(this.q); this.vel.copy(this.fwd).multiplyScalar(this.speed); }
   step(dt) {
@@ -640,6 +664,8 @@ class Aircraft {
     this.load = 1 + Math.abs(this.rp) * this.speed / 9.81 * .3; this.hitT = Math.max(0, this.hitT - dt);
   }
   visuals(dt) {
+    const ck = this.alive ? sstep(305, 345, this.speed) * (1 - sstep(380, 430, this.speed)) : 0, cu = this.cone.material.uniforms.uK;
+    cu.value += (ck - cu.value) * damp(5, dt); this.cone.visible = cu.value > .01; this.cone.scale.setScalar(.85 + rnd(.04));
     const s = this.jet.stabs; s[0].rotation.x = -this.rp * .22 + this.rr * .05; s[1].rotation.x = -this.rp * .22 - this.rr * .05;
     const k = (this.ab ? 1.25 : .22 + this.throttle * .35) * rnd(.88, 1.1); for (const f of this.jet.flames) f.scale.set(1, 1, k);
     const a = this.alive ? sstep(.5, 1, Math.abs(this.rp)) : 0;
@@ -959,7 +985,8 @@ function updateCamera(dt) {
   if (S.shake > 0) { S.shake = Math.max(0, S.shake - dt * 1.8); camera.position.add(rdir(S.shake * .9)); }
   camera.up.set(0, 1, 0).applyQuaternion(camQ);
   if (cock) camera.quaternion.copy(camQ); else { _look.set(0, 1.5, -90).applyQuaternion(camQ).add(player.pos); camera.lookAt(_look); }
-  const f = 60 + sstep(180, 460, player.speed) * 15; camera.fov += (f - camera.fov) * damp(4, dt); camera.updateProjectionMatrix();
+  S.abK = (S.abK || 0) + ((player.ab && player.alive ? 1 : 0) - (S.abK || 0)) * damp(2.2, dt);
+  const f = cock ? 62 : 62 + 16 * S.abK; camera.fov += (f - camera.fov) * damp(4, dt); camera.updateProjectionMatrix();
 }
 
 /* ============================ HUD ============================ */
@@ -968,8 +995,21 @@ function proj(p) { _sv.copy(p).applyMatrix4(camera.matrixWorldInverse); const fr
 function txt(s, x, y, c = GRN, size = 13, al = 'center') { g.font = `700 ${size}px ui-monospace,Consolas,monospace`; g.textAlign = al; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,18,10,.55)'; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); }
 function line(...p) { g.beginPath(); for (let i = 0; i < p.length; i += 4) { g.moveTo(p[i], p[i + 1]); g.lineTo(p[i + 2], p[i + 3]); } g.stroke(); }
 function circ(x, y, r, a = 0, b = 6.2832) { g.beginPath(); g.arc(x, y, r, a, b); g.stroke(); }
+const SL = Array.from({ length: 70 }, () => ({ a: rnd(6.28), r: rnd(1), s: rnd(.6, 1.4) }));
+function speedLines(dt) {
+  const k = sstep(240, 440, player.speed) * (player.ab ? 1 : .6); if (k < .02) return;
+  const cx = W / 2, cy = H / 2, R = Math.hypot(cx, cy); g.lineCap = 'round';
+  for (const l of SL) {
+    l.r += dt * l.s * (1.2 + 2.2 * k); if (l.r > 1) { l.r = rnd(.35, .5); l.a = rnd(6.28); l.s = rnd(.6, 1.4); }
+    if (l.r < .42) continue; const c = Math.cos(l.a), sn = Math.sin(l.a), r0 = l.r * R, r1 = r0 + R * (.05 + .12 * k) * l.s;
+    g.strokeStyle = `rgba(235,245,255,${(k * .32 * sstep(.42, .6, l.r)).toFixed(3)})`; g.lineWidth = 1 + l.s;
+    g.beginPath(); g.moveTo(cx + c * r0, cy + sn * r0); g.lineTo(cx + c * r1, cy + sn * r1); g.stroke();
+  }
+  g.lineCap = 'butt';
+}
+let hudDt = 0;
 function drawHud() {
-  g.clearRect(0, 0, W, H); if (S.mode !== 'play') return;
+  g.clearRect(0, 0, W, H); if (S.mode !== 'play') return; if (player.alive) speedLines(hudDt);
   g.direction = 'ltr'; const p = player, small = TOUCH || W < 800, t = uTime.value, blink = Math.sin(t * 14) > 0;
   const bs = proj(_p.copy(p.pos).addScaledVector(p.fwd, 1500)), cx = bs.x, cy = bs.y;
   g.lineWidth = 1.6; g.strokeStyle = GRN;
@@ -1066,7 +1106,8 @@ function render(dt) {
     sun.target.position.set(Math.round(_p.x / t) * t, Math.round(_p.y / t) * t, Math.round(_p.z / t) * t); sun.position.copy(sun.target.position).addScaledVector(SUN, 4500); }
   smoke.uH.value = fire.uH.value = H * pr / (2 * Math.tan(camera.fov * Math.PI / 360));
   flash = Math.max(0, flash - dt * 1.6); $('flash').style.opacity = S.mode === 'play' && player.hp < 28 ? Math.max(flash, .25 + .12 * Math.sin(uTime.value * 5)) : flash;
-  renderer.render(scene, camera); drawHud(); drawBars();
+  const v = S.mode === 'play' ? player.speed : 0; uBlur.value += (sstep(250, 460, v) * (player.ab ? 1 : .5) - uBlur.value) * damp(3, dt);
+  renderer.setRenderTarget(postRT); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); hudDt = dt; drawHud(); drawBars();
 }
 player = new Aircraft('f22'); placePlayer(); streamTerrain(player.pos, 250); ui();
 if (/[?&]debug/.test(location.search)) window.ACE = { rr: () => renderer.render(scene, camera), S, K, THREE, scene, camera, update, render, start, heightAt, Aircraft, chunks, missiles, bullets, get player() { return player; }, get enemies() { return enemies; } };
