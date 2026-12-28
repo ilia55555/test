@@ -453,8 +453,14 @@ function plate(o, th) {
 }
 const flipX = q => q.clone().scale(-1, 1, 1);
 
-function skin(cols, scale, rough) {
-  const m = new THREE.MeshStandardMaterial({ metalness: .25, roughness: rough, flatShading: true, side: THREE.DoubleSide });
+// procedural environment map: the same sky shader over a dark land hemisphere, prefiltered with PMREM
+const ENV = (() => {
+  const es = new THREE.Scene(), sk = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), sky.material);
+  const gr = new THREE.Mesh(new THREE.SphereGeometry(90, 32, 16, 0, Math.PI * 2, Math.PI / 2 + .02, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2c3326, side: THREE.BackSide }));
+  es.add(sk, gr); const pm = new THREE.PMREMGenerator(renderer), t = pm.fromScene(es, .02).texture; pm.dispose(); return t;
+})();
+function skin(cols, scale, rough, metal, envI) {
+  const m = new THREE.MeshStandardMaterial({ metalness: metal, roughness: rough, envMap: ENV, envMapIntensity: envI, flatShading: true, side: THREE.DoubleSide });
   const f = c => { c = new THREE.Color(c); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`; };
   m.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO=position;');
@@ -472,14 +478,14 @@ function skin(cols, scale, rough) {
   m.customProgramCacheKey = () => cols.join() + scale;
   return m;
 }
-const F22_SKIN = skin(['#7d858d', '#666e77', '#8f979e'], .27, .5);
-const MIG_SKIN = skin(['#7f97ab', '#4b6076', '#a3b2bd'], .42, .62);
-const DARK = new THREE.MeshStandardMaterial({ color: 0x23262a, metalness: .6, roughness: .5, flatShading: true, side: THREE.DoubleSide });
+const F22_SKIN = skin(['#7d858d', '#666e77', '#8f979e'], .27, .38, .65, .55); // matte radar-absorbent coating
+const MIG_SKIN = skin(['#7f97ab', '#4b6076', '#a3b2bd'], .42, .55, .3, .4);
+const DARK = new THREE.MeshStandardMaterial({ color: 0x23262a, metalness: .7, roughness: .45, envMap: ENV, envMapIntensity: .5, flatShading: true, side: THREE.DoubleSide });
 const BLACK = new THREE.MeshBasicMaterial({ color: 0x050607, side: THREE.DoubleSide });
-const GOLD = new THREE.MeshPhongMaterial({ color: 0x8a6420, specular: 0xffe6ae, shininess: 70, emissive: 0x2a1c08 });
-const GLASS = new THREE.MeshPhongMaterial({ color: 0x0c1a22, specular: 0xbfe2ff, shininess: 110 });
+const GOLD = new THREE.MeshPhysicalMaterial({ color: 0x6b4a14, metalness: .85, roughness: .1, clearcoat: 1, clearcoatRoughness: .05, envMap: ENV, envMapIntensity: 1.1 }); // dark gold-tinted canopy
+const GLASS = new THREE.MeshPhysicalMaterial({ color: 0x0c1a22, metalness: .1, roughness: .06, clearcoat: 1, envMap: ENV, envMapIntensity: 1 });
 const WHITE = new THREE.MeshStandardMaterial({ color: 0xd9dcdd, roughness: .5 });
-const RADOME = new THREE.MeshStandardMaterial({ color: 0x59636b, roughness: .6, flatShading: true, side: THREE.DoubleSide });
+const RADOME = new THREE.MeshStandardMaterial({ color: 0x59636b, roughness: .6, envMap: ENV, envMapIntensity: .3, flatShading: true, side: THREE.DoubleSide });
 const FLAME = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
 const decal = c => new THREE.MeshStandardMaterial({ color: c, roughness: .7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
 const RED = decal(0xd01010), STARW = decal(0xf4f0e4), LOWVIS = decal(0x4c545c);
