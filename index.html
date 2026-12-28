@@ -123,11 +123,15 @@ const postRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, sa
 const uBlur = { value: 0 };
 const postScene = new THREE.Scene(), postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-  uniforms: { tSrc: { value: postRT.texture }, uBlur }, depthTest: false, depthWrite: false,
+  uniforms: { tSrc: { value: postRT.texture }, uBlur, uHeat: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uT: uTime, uAsp: { value: 1 } }, depthTest: false, depthWrite: false,
   vertexShader: 'varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: `uniform sampler2D tSrc;uniform float uBlur;varying vec2 vU;
-   void main(){vec2 d=vU-.5;float m=smoothstep(.22,.72,length(d*vec2(1.25,1.)))*uBlur;vec4 c=texture2D(tSrc,vU);
-    if(m>.002){vec3 a=c.rgb;for(int i=1;i<8;i++)a+=texture2D(tSrc,vU-d*m*.045*float(i)/7.).rgb;c.rgb=a/8.;}
+  fragmentShader: `uniform sampler2D tSrc;uniform float uBlur,uT,uAsp;uniform vec4 uHeat[4];varying vec2 vU;
+   float hn(vec2 p){return sin(p.x*1.7+sin(p.y*2.3))*cos(p.y*1.9-p.x*.7);}
+   void main(){vec2 uv=vU;
+    for(int i=0;i<4;i++){vec4 h=uHeat[i];if(h.w<=0.)continue;vec2 q=(vU-h.xy)*vec2(uAsp,1.);float f=exp(-dot(q,q)/(h.z*h.z));
+     uv+=vec2(hn(q*90./h.z*.05+uT*9.),hn(q.yx*80./h.z*.05-uT*11.))*f*h.w*.004;}
+    vec2 d=uv-.5;float m=smoothstep(.22,.72,length(d*vec2(1.25,1.)))*uBlur;vec4 c=texture2D(tSrc,uv);
+    if(m>.002){vec3 a=c.rgb;for(int i=1;i<8;i++)a+=texture2D(tSrc,uv-d*m*.045*float(i)/7.).rgb;c.rgb=a/8.;}
     gl_FragColor=c;
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -516,7 +520,35 @@ function star(parent, r, x, y, z, up, red) {
   const m = new THREE.Mesh(starGeo(r), red ? RED : LOWVIS); m.position.y = sg * .015; grp.add(m);
   grp.position.set(x, y, z); if (up) grp.rotation.y = -Math.PI / 2; parent.add(grp);
 }
-function flameMesh(ring, len) {
+// exhaust plume: tapered lofted volume, additive shader with shock diamonds, mil-power glow and afterburner
+function flameMesh(ring, len, f22) {
+  const n = ring.length, SEG = 14, pos = [], uv = [];
+  const at = (i, t) => { const p = ring[i % n], k = f22 ? 1 - t * .62 : 1 - t * .78 + Math.sin(t * 3.14) * .12; return [p[0] * k * (f22 ? 1 - t * .1 : 1), p[1] * k * (f22 ? 1 + t * .5 : 1), t * len]; };
+  for (let j = 0; j < SEG; j++) for (let i = 0; i < n; i++) {
+    const t0 = j / SEG, t1 = (j + 1) / SEG, u0 = i / n, u1 = (i + 1) / n;
+    const a = at(i, t0), b = at(i + 1, t0), c = at(i, t1), d = at(i + 1, t1);
+    pos.push(...a, ...c, ...b, ...b, ...c, ...d); uv.push(u0, t0, u0, t1, u1, t0, u1, t0, u0, t1, u1, t1);
+  }
+  const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.computeVertexNormals();
+  const m = new THREE.Mesh(q, new THREE.ShaderMaterial({
+    uniforms: { uTime, uAB: { value: 0 }, uPow: { value: .5 }, uSeed: { value: Math.random() * 50 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vU;varying float vE;void main(){vU=uv;vec4 mv=modelViewMatrix*vec4(position,1.);vec3 N=normalize(normalMatrix*normal);vE=abs(dot(N,normalize(-mv.xyz)));gl_Position=projectionMatrix*mv;}',
+    fragmentShader: `uniform float uTime,uAB,uPow,uSeed;varying vec2 vU;varying float vE;${GLSL_NOISE}
+     void main(){float t=vU.y;
+      float fl=vn(vec2(vU.x*6.+uSeed,t*7.-uTime*28.))*.5+vn(vec2(vU.x*13.,t*15.-uTime*41.))*.5;
+      float dia=pow(max(0.,cos(t*${f22 ? '22.' : '26.'}-.6)),${f22 ? '10.' : '6.'})*smoothstep(.0,.08,t)*(1.-smoothstep(.45,.85,t));
+      float core=exp(-t*${f22 ? '9.' : '6.'});
+      // military power: almost invisible heat glow right behind the nozzle
+      float mil=exp(-t*16.)*(.12+.25*uPow);
+      float ab=uAB*((1.-t)*(1.-t)*(.55+.6*fl)+dia*1.6+core*.8);
+      vec3 cMil=vec3(1.,.42,.18), cHot=vec3(1.,.8,.55), cAB=${f22 ? 'vec3(1.,.48,.2)' : 'vec3(1.,.55,.18)'}, cDia=vec3(.82,.86,1.);
+      vec3 col=cMil*mil+uAB*(mix(cAB,cHot,core)*((1.-t)*(1.-t)*(.55+.6*fl)+core*.8)+cDia*dia*1.6);
+      float edge=smoothstep(.0,.55,vE);
+      gl_FragColor=vec4(col*edge*${f22 ? '.5' : '.75'},1.);}`
+  }));
+  m.renderOrder = 6; return m;
+}
+function flameMeshOld(ring, len) {
   const n = ring.length, mid = ring.map(p => [p[0] * .85, p[1] * .85, len * .35]), pos = [], col = [];
   const add = (p, c) => { pos.push(...p); col.push(...c); }, A = [1, .6, .3], B = [.95, .2, .03], C = [0, 0, 0];
   for (let i = 0; i < n; i++) { const j = (i + 1) % n;
@@ -536,7 +568,7 @@ function assemble(o) {
     const p = new THREE.Group(); p.position.set(0, o.stab.y, o.stab.z);
     const q = plate(o.stab.o.map(v => [v[0], v[1] - o.stab.z]), o.stab.t); M(s > 0 ? q : flipX(q), o.skin, p); root.add(p); return p;
   });
-  const flames = o.flames.map(f => { const m = flameMesh(f.ring, f.len); m.position.set(...f.p); root.add(m); return m; });
+  const flames = o.flames.map(f => { const m = flameMesh(f.ring, f.len, o.skin === F22_SKIN); m.position.set(...f.p); root.add(m); return m; });
   return { root, fins, stabs, flames };
 }
 function buildF22() {
@@ -558,7 +590,7 @@ function buildF22() {
     canopy: { m: GOLD, s: [.56, .62, 2.15], p: [0, .72, -4.7], r: .07 },
     fin: { x: 1.95, y: .3, cant: .49, t: .2, o: [[-.1, 2.7], [.5, 3.0], [3.15, 5.0], [3.3, 6.3], [1, 7.25], [-.1, 7.0]] },
     stab: { y: .05, z: 7.4, t: .15, o: [[1.95, 5.9], [4.35, 8.1], [4.5, 8.6], [3.3, 9.75], [1.95, 9.2]] },
-    flames: [1, -1].map(s => ({ p: [s * .8, 0, 8.8], len: 6, ring: [[-.55, .17, 0], [.55, .17, 0], [.55, -.17, 0], [-.55, -.17, 0]] }))
+    flames: [1, -1].map(s => ({ p: [s * .8, 0, 8.8], len: 4.2, ring: Array.from({ length: 16 }, (_, i) => { const a = i / 16 * 6.283, c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** .35 * .6, Math.sign(s) * Math.abs(s) ** .35 * .2, 0]; }) }))
   });
   j.fins.forEach(f => [1, -1].forEach(s => star(f, .3, 1.9, s * .12, 5.6, true, false)));
   star(j.root, .62, -4.3, .26, 3.1, false, false); star(j.root, .62, 4.3, -.02 - .001, 3.1, false, false);
@@ -585,7 +617,7 @@ function buildMig() {
     canopy: { m: GLASS, s: [.5, .58, 1.55], p: [0, .78, -4.35], r: .1 },
     fin: { x: 1.9, y: .1, cant: .105, t: .17, o: [[-.1, 1.4], [.45, 3.3], [2.9, 5.85], [3.05, 7.2], [.7, 7.2], [-.1, 6.6]] },
     stab: { y: 0, z: 7, t: .13, o: [[1.95, 5.7], [3.95, 7.7], [4.0, 8.75], [1.95, 8.3]] },
-    flames: [1, -1].map(s => ({ p: [s * 1.16, -.2, 8.5], len: 5, ring: Array.from({ length: 10 }, (_, i) => [Math.cos(i * .628) * .45, Math.sin(i * .628) * .45, 0]) }))
+    flames: [1, -1].map(s => ({ p: [s * 1.16, -.2, 8.5], len: 7.5, ring: Array.from({ length: 14 }, (_, i) => [Math.cos(i * .4488) * .46, Math.sin(i * .4488) * .46, 0]) }))
   });
   const nose = new THREE.Mesh(loft([oval(-9.3, 0, -.2, .015, .015), oval(-8.75, 0, -.2, .035, .035), oval(-8.6, 0, -.2, .1, .1), oval(-7.9, 0, -.17, .3, .29), oval(-7.2, 0, -.14, .435, .425)]), RADOME);
   const irst = new THREE.Mesh(new THREE.SphereGeometry(.15, 10, 8), GLASS); irst.position.set(.22, .52, -6.15);
@@ -667,11 +699,20 @@ class Aircraft {
     const ck = this.alive ? sstep(305, 345, this.speed) * (1 - sstep(380, 430, this.speed)) : 0, cu = this.cone.material.uniforms.uK;
     cu.value += (ck - cu.value) * damp(5, dt); this.cone.visible = cu.value > .01; this.cone.scale.setScalar(.85 + rnd(.04));
     const s = this.jet.stabs; s[0].rotation.x = -this.rp * .22 + this.rr * .05; s[1].rotation.x = -this.rp * .22 - this.rr * .05;
-    const k = (this.ab ? 1.25 : .22 + this.throttle * .35) * rnd(.88, 1.1); for (const f of this.jet.flames) f.scale.set(1, 1, k);
+    this.abK = (this.abK || 0) + ((this.ab && this.alive ? 1 : 0) - (this.abK || 0)) * damp(this.ab ? 6 : 3, dt);
+    for (const f of this.jet.flames) { const u = f.material.uniforms; u.uAB.value = this.abK; u.uPow.value = this.alive ? this.throttle : 0; f.scale.set(1, 1, (.35 + .65 * this.abK) * rnd(.95, 1.05)); f.visible = this.alive; }
     const a = this.alive ? sstep(.5, 1, Math.abs(this.rp)) : 0;
     this.ribbons.forEach((r, i) => r.update(_t1.set(...this.jet.tips[i]).applyQuaternion(this.q).add(this.pos), a));
-    if (this.hp < 40 || !this.alive) {
-      this.smT = (this.smT || 0) + dt; const step = this.alive ? .045 : .02;
+    if (a > .25 && Math.random() < a * 1.6) for (const tp of this.jet.tips) { // condensation at the tips and over the wing root
+      _t1.set(...tp).applyQuaternion(this.q).add(this.pos); smoke.add(_t1.x, _t1.y, _t1.z, rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(.4, .8), .95, .96, 1, .35 * a, .5, 2.5, 2);
+      if (a > .6) { _t1.set(tp[0] * .45, .9, tp[2] - 2.5).applyQuaternion(this.q).add(this.pos); smoke.add(_t1.x, _t1.y, _t1.z, rnd(-2, 2), rnd(-2, 2), rnd(-2, 2), .25, .95, .96, 1, .18 * a, 2, 4.5, 3); } }
+    if (this.alive && this.dmg) for (const d of this.dmg) { // light grey smoke when scratched, thick black smoke and fire when badly hit
+      const heavy = d.v >= 22, step = heavy ? .025 : .07; d.t = (d.t || 0) + dt;
+      while (d.t > step) { d.t -= step; const b = -d.t; _t1.copy(d.p).applyQuaternion(this.q).add(this.pos).addScaledVector(this.vel, b);
+        const c = heavy ? rnd(.04, .1) : rnd(.45, .6); smoke.add(_t1.x, _t1.y, _t1.z, rnd(-3, 3), rnd(1, 5), rnd(-3, 3), heavy ? 3.2 : 1.6, c, c, c * 1.02, heavy ? .7 : .35, heavy ? 2.5 : 1.2, heavy ? 15 : 7, 1);
+        if (heavy && Math.random() < .5) fire.add(_t1.x, _t1.y, _t1.z, rnd(-3, 3), rnd(-3, 3), rnd(-3, 3), .25, 1, .45, .1, .8, 2.5, 5, 1); } }
+    if (!this.alive) {
+      this.smT = (this.smT || 0) + dt; const step = .02;
       while (this.smT > step) { this.smT -= step; const b = -this.smT, c = this.alive ? .22 : .06; smoke.add(this.pos.x + this.vel.x * b - this.fwd.x * 7, this.pos.y + this.vel.y * b - this.fwd.y * 7, this.pos.z + this.vel.z * b - this.fwd.z * 7, rnd(-4, 4), rnd(4), rnd(-4, 4), 2.2, c, c, c, .5, 2.5, 13, 1);
         if (!this.alive) fire.add(this.pos.x + this.vel.x * b, this.pos.y + this.vel.y * b, this.pos.z + this.vel.z * b, rnd(-6, 6), rnd(-6, 6), rnd(-6, 6), .45, 1, .5, .12, .8, 5, 9, 1); }
     }
@@ -716,7 +757,7 @@ function stepBullets(dt) {
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i]; let dead = (b.life -= dt) <= 0;
     const list = b.mine ? enemies : [player];
-    for (const t of list) if (!dead && t.alive && sweepHit(b.p, b.v, dt, t, b.mine ? 9 : 6)) { dead = true; spark(t.pos, t.vel); damage(t, b.mine ? 6 : 1.8, b.mine); }
+    for (const t of list) if (!dead && t.alive && sweepHit(b.p, b.v, dt, t, b.mine ? 9 : 6)) { dead = true; spark(b.p, t.vel); damage(t, b.mine ? 6 : 1.8, b.mine, b.p); }
     b.p.addScaledVector(b.v, dt);
     if (!dead && b.p.y < 1500 && b.p.y < groundAt(b.p.x, b.p.z)) { dead = true; const w = b.p.y < 3; smoke.add(b.p.x, b.p.y, b.p.z, 0, 18, 0, .9, w ? .8 : .35, w ? .85 : .3, w ? .9 : .22, .6, 3, 11, 1.5); }
     if (dead) { bullets[i] = bullets[bullets.length - 1]; bullets.pop(); }
@@ -747,11 +788,11 @@ function stepMissiles(dt) {
     if (k.tgt && k.tgt.flare && k.pos.distanceTo(k.tgt.pos) < 25) boom = true;
     const px = k.pos.x, py = k.pos.y, pz = k.pos.z; k.pos.addScaledVector(k.vel, dt);
     k.m.quaternion.setFromUnitVectors(_t2.set(0, 0, -1), k.dir);
-    if (k.age > .2) for (k.sm += k.speed * dt; k.sm > 7; k.sm -= 7) { const f = 1 - k.sm / (k.speed * dt + 7), c = rnd(.72, .9); smoke.add(lerp(px, k.pos.x, f), lerp(py, k.pos.y, f), lerp(pz, k.pos.z, f), rnd(-2, 2), rnd(-2, 2), rnd(-2, 2), 2.4, c, c, c, .5, 1.3, 6.5, 1); }
-    fire.add(k.pos.x - k.dir.x * 2, k.pos.y - k.dir.y * 2, k.pos.z - k.dir.z * 2, k.vel.x, k.vel.y, k.vel.z, .07, 1, .7, .35, 1, 3, 2, 0);
+    if (k.age > .2) for (k.sm += k.speed * dt; k.sm > 7; k.sm -= 7) { const f = 1 - k.sm / (k.speed * dt + 7), c = rnd(.72, .9); smoke.add(lerp(px, k.pos.x, f), lerp(py, k.pos.y, f), lerp(pz, k.pos.z, f), rnd(-2, 2), rnd(-2, 2) + 1, rnd(-2, 2), rnd(3.5, 5), c, c, c, .55, 1.6, 10, 1.2); }
+    fire.add(k.pos.x - k.dir.x * 2, k.pos.y - k.dir.y * 2, k.pos.z - k.dir.z * 2, k.vel.x, k.vel.y, k.vel.z, .07, 1, .7, .35, 1, 4, 2, 0); fire.add(k.pos.x - k.dir.x * 3, k.pos.y - k.dir.y * 3, k.pos.z - k.dir.z * 3, k.vel.x * .9, k.vel.y * .9, k.vel.z * .9, .12, 1, .45, .15, .8, 2.5, .8, 0);
     if (k.pos.y < 2600 && k.pos.y < groundAt(k.pos.x, k.pos.z)) boom = true;
     if (boom) {
-      explode(k.pos, hit ? hit.vel : _t3.set(0, 0, 0), hit ? .7 : .45); if (hit) damage(hit, k.mine ? 60 : 32, k.mine);
+      explode(k.pos, hit ? hit.vel : _t3.set(0, 0, 0), hit ? .7 : .45); if (hit) damage(hit, k.mine ? 60 : 32, k.mine, k.pos);
       scene.remove(k.m); missiles.splice(i, 1);
     }
   }
@@ -767,7 +808,7 @@ function dropFlares(ac) {
 function stepFlares(dt) {
   for (let i = flares.length - 1; i >= 0; i--) {
     const f = flares[i]; f.life -= dt; f.vel.multiplyScalar(Math.exp(-1.1 * dt)); f.vel.y -= 14 * dt; f.pos.addScaledVector(f.vel, dt);
-    fire.add(f.pos.x, f.pos.y, f.pos.z, f.vel.x, f.vel.y, f.vel.z, .09, 1, .85, .6, 1, 7, 4, 0);
+    fire.add(f.pos.x, f.pos.y, f.pos.z, f.vel.x, f.vel.y, f.vel.z, .08, 1, 1, .9, 1, 3, 2, 0); fire.add(f.pos.x, f.pos.y, f.pos.z, f.vel.x, f.vel.y, f.vel.z, .1, 1, .7, .35, .9, 12, 7, 0);
     if (Math.random() < dt * 28) { fire.add(f.pos.x, f.pos.y, f.pos.z, 0, 0, 0, .5, 1, .55, .2, .6, 2, 1, 1); smoke.add(f.pos.x, f.pos.y, f.pos.z, 0, 2, 0, 2, .8, .8, .8, .35, 1.5, 7, 1); }
     if (f.life <= 0) { f.dead = true; flares.splice(i, 1); }
   }
@@ -821,8 +862,10 @@ function ui() {
   if (S.mode === 'over') { $('ttl').textContent = 'سقوط کردی'; $('sub').textContent = `امتیاز ${S.score.toLocaleString('fa')} · شکار ${S.kills.toLocaleString('fa')} · موج ${S.wave.toLocaleString('fa')} · رکورد ${best.toLocaleString('fa')}`; $('go').textContent = 'دوباره پرواز کن'; }
 }
 function pause() { if (S.mode === 'play') { S.mode = 'pause'; resetInput(); ui(); } }
-function damage(t, d, byPlayer) {
+function damage(t, d, byPlayer, at) {
   if (!t.alive) return; t.hp -= d; t.hitT = .15;
+  if (at) { const l = t.toLocal(_t3.copy(at).sub(t.pos), new V3()); l.set(clamp(l.x, -4.5, 4.5), clamp(l.y, -.6, .9), clamp(l.z, -7, 7.5)); t.dmg = t.dmg || [];
+    const o = t.dmg.find(q => q.p.distanceTo(l) < 3.5); if (o) o.v += d; else if (t.dmg.length < 4) t.dmg.push({ p: l, v: d }); else t.dmg[0].v += d; }
   if (t === player) { S.shake = Math.min(1.5, S.shake + d * .05); flash = Math.min(1, flash + d * .03); }
   else if (byPlayer) { S.hitMark = .15; if (d > 20 && t.hp > 0) say('HIT', .8); }
   if (t.hp <= 0) kill(t, byPlayer);
@@ -1107,6 +1150,11 @@ function render(dt) {
   smoke.uH.value = fire.uH.value = H * pr / (2 * Math.tan(camera.fov * Math.PI / 360));
   flash = Math.max(0, flash - dt * 1.6); $('flash').style.opacity = S.mode === 'play' && player.hp < 28 ? Math.max(flash, .25 + .12 * Math.sin(uTime.value * 5)) : flash;
   const v = S.mode === 'play' ? player.speed : 0; uBlur.value += (sstep(250, 460, v) * (player.ab ? 1 : .5) - uBlur.value) * damp(3, dt);
+  { const H4 = postScene.children[0].material.uniforms; H4.uAsp.value = W / H; let n = 0;
+    for (const a of [player, ...enemies]) { if (n > 3 || !a.alive || !a.abK || a.abK < .05) continue; const d = a.pos.distanceTo(camera.position); if (d > 900) continue;
+      _p.copy(a.pos).addScaledVector(a.fwd, -14); const q = proj(_p); if (!q.front) continue;
+      H4.uHeat.value[n++].set(q.x / W, 1 - q.y / H, clamp(40 / d, .015, .2), a.abK); }
+    for (let i = n; i < 4; i++) H4.uHeat.value[i].w = 0; }
   renderer.setRenderTarget(postRT); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); hudDt = dt; drawHud(); drawBars();
 }
 player = new Aircraft('f22'); placePlayer(); streamTerrain(player.pos, 250); ui();
