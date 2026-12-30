@@ -4,6 +4,7 @@ extends Grippable
 
 const SCALE := 1.65                              ## the file is smaller than life; scaled around the eye the picture stays the same
 const GUN_SKIN := 1.0 / 38.847                   ## the gun mesh is stored in other units than its bones
+const SPARE_OFFSET := 24.922
 const EYE := 0.36
 const LOWER := 0.35                              ## suppressor change: hands go down, work out of sight, come back
 const WORK := 0.95
@@ -64,7 +65,11 @@ func _at(i: int) -> Transform3D: return Models.placed(_sk, self) * _sk.get_bone_
 
 func _fit_gun(m: MeshInstance3D) -> void:
 	var skin: Skin = m.skin.duplicate(); var a := m.mesh.surface_get_arrays(0)
-	for i in skin.get_bind_count(): skin.set_bind_pose(i, skin.get_bind_pose(i) * Transform3D(Basis.from_scale(Vector3.ONE * GUN_SKIN), Vector3.ZERO))
+	for i in skin.get_bind_count():
+		var x := skin.get_bind_pose(i) * Transform3D(Basis.from_scale(Vector3.ONE * GUN_SKIN), Vector3.ZERO)
+		# the second magazine is stored beside its bone; without this it floats in the air instead of lying in the hand
+		if _is_bone(skin, i, "Magazine2"): x = Transform3D(Basis.IDENTITY, Vector3(0, 0, -SPARE_OFFSET)) * x
+		skin.set_bind_pose(i, x)
 	m.skin = skin
 	# measure the barrel end and the rear sight
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var b: PackedInt32Array = a[Mesh.ARRAY_BONES]; var per := b.size() / v.size()
@@ -76,6 +81,10 @@ func _fit_gun(m: MeshInstance3D) -> void:
 		if n.begins_with("Barrel") and p.z > 0.0: tip = tip.expand(p) if tip.size != Vector3.ZERO or tip.position != Vector3.ZERO else AABB(p, Vector3.ZERO)
 		elif n.begins_with("Slide") and p.z < -11.0 and p.y > top: top = p.y; _port = Vector3(0, p.y, p.z)
 	_tip = tip.get_center(); _tip.z = tip.end.z
+
+func _is_bone(skin: Skin, i: int, start: String) -> bool:
+	var n := skin.get_bind_name(i)
+	return (n if n != "" else _sk.get_bone_name(skin.get_bind_bone(i))).begins_with(start)
 
 func _pose(clip: String) -> void:
 	_ap.play(clip); _ap.seek(0.0, true); _clip = clip; _action = false

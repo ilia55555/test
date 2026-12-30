@@ -36,6 +36,7 @@ var _time := 0.0
 var _look := Vector2.ZERO
 var _kick := 0.0
 var _kick_v := 0.0
+var _shot := 9.0                                 # time since the last shot
 var _holder := Node3D.new()
 
 func _ready() -> void:
@@ -49,6 +50,7 @@ func _ready() -> void:
 	for s: String in ["Right", "Left"]:
 		_solver[s] = HandSolver.new(_sk, s)
 		var a := ArmModifier.new(); a.name = s + "Arm"; _sk.add_child(a); a.setup(_solver[s], _sk); _mod[s] = a
+	HandMoves.ready(_solver.Left, self)
 	_apply(0.0, true)
 
 func hold(new_item: Grippable) -> void:
@@ -61,6 +63,7 @@ func release() -> void:
 	hold(null)
 
 func kick(strength := 1.0) -> void:
+	_shot = 0.0
 	_kick_v += 9.0 * strength
 
 func add_look(relative: Vector2) -> void:
@@ -74,13 +77,17 @@ func is_ready() -> bool: return not is_busy() and _raise >= 1.0 and _run < 0.25 
 
 func aim_amount() -> float: return smoothstep(0.0, 1.0, _aim)
 
+## A moment of walking or running (render checks).
+func pose_walk(phase: float, run: bool) -> void:
+	_phase = phase; _walk = 1.0; running = run; snap(); running = false; _walk = 0.0; _run = 0.0
+
 ## Jump to the final state without animation.
 func snap() -> void:
 	if _switching: _swap()
 	_raise = 1.0; _aim = float(aiming and can_aim()); _run = float(running); _apply(0.0, true)
 
 func _process(delta: float) -> void:
-	_time += delta
+	_time += delta; _shot += delta
 	_look = _look.lerp(Vector2.ZERO, 1.0 - exp(-9.0 * delta))
 	_kick_v += (-420.0 * _kick - 26.0 * _kick_v) * delta; _kick += _kick_v * delta
 	if _switching:
@@ -132,10 +139,11 @@ func _apply(delta: float, instant: bool) -> void:
 	_palms = float(show_palms) if instant else move_toward(_palms, float(show_palms), delta * 2.5)
 	var low := Transform3D(Basis.from_euler(Vector3(-0.7, 0.15, 0.0)), Vector3(0.0, -0.34, 0.10) * (1.0 - e))
 	low.basis = Basis.IDENTITY.slerp(low.basis, 1.0 - e)
-	var a := aim_amount(); var free := lerpf(1.0, 0.10, a); var own := item != null and item.own_hands      # aiming steadies the hands
+	var a := aim_amount(); var free := lerpf(1.0, 0.10, a); var own := item != null and item.own_hands; var copied := HandMoves.ready()      # aiming steadies the hands
 	var br := Vector3(sin(_time * 0.9) * 0.0012, sin(_time * 1.7) * 0.0022, 0.0) * sway * free
-	br += Vector3(cos(_phase) * 0.0075, -absf(sin(_phase)) * 0.0085, 0.0) * (0.0 if own else _walk * free)
-	var sw := Transform3D(Basis.from_euler(Vector3(-_look.y * 1.4 * free + _kick * lerpf(0.35, 0.03, a), -_look.x * 1.4 * free, -_look.x * 1.2 * free)), Vector3(-_look.x * free, _look.y * free, _kick * 0.18) * 0.5 + br)
+	br += Vector3(cos(_phase) * 0.0075, -absf(sin(_phase)) * 0.0085, 0.0) * (0.0 if own or item and copied else _walk * free)
+	var snappy := copied and item != null and not own and not item.long_gun      # pistols take the recoil of the ready-made hands
+	var sw := Transform3D(Basis.from_euler(Vector3(-_look.y * 1.4 * free + _kick * lerpf(0.35, 0.03, a) * (0.4 if snappy else 1.0), -_look.x * 1.4 * free, -_look.x * 1.2 * free)), Vector3(-_look.x * free, _look.y * free, _kick * 0.18) * 0.5 + br)
 	var base := sw * low
 	if item:
 		item.pace = walk_speed; item.run = running; item.aimed = aiming; item.aim_w = a
@@ -143,7 +151,12 @@ func _apply(delta: float, instant: bool) -> void:
 		var pose := item.carry()
 		if a > 0.0: pose = pose.interpolate_with(item.aim_pose(), a)
 		var r := 0.0 if own else smoothstep(0.0, 1.0, _run)
-		if r > 0.001: pose = Transform3D(Basis.from_euler(Vector3(-0.06, 0.50, 0.22) * r), Vector3(0.05, 0.0, 0.03) * r) * pose
+		if copied and not own:
+			var k := item.moves * (1.0 - a)
+			if _walk > 0.01: pose = HandMoves.moved(pose, HandMoves.cycle("walk", _phase), 0.75 * k * minf(_walk, 1.0) * (1.0 - r))
+			if r > 0.001: pose = HandMoves.moved(pose, HandMoves.run_swing(_phase) if item.long_gun else HandMoves.cycle("run", _phase), k * r)
+			if snappy and _shot < HandMoves.length("shot"): pose = HandMoves.moved(pose, HandMoves.sample("shot", _shot).gun, lerpf(0.65, 0.10, a))
+		if r > 0.001 and (item.long_gun or not copied): pose = Transform3D(Basis.from_euler(Vector3(-0.06, 0.50, 0.22) * r), Vector3(0.05, 0.0, 0.03) * r) * pose
 		if _block > 0.001: pose = Transform3D(pose.basis * Basis(Vector3.RIGHT, 1.0 * _block), pose.origin + Vector3(0, -0.05, 0.10) * _block)
 		_holder.transform = base * pose
 	if own: return

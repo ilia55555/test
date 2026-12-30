@@ -13,7 +13,7 @@ const PIVOTS := {"Trigger": Vector3(0, -1.9, -7.4), "Suppressor": Vector3(0, 3.5
 var _trigger: Node3D
 
 func _init() -> void:
-	name = "m4"
+	name = "m4"; long_gun = true; moves = 0.45
 	var kit := Models.create("m4"); var node := {}; var turn := Basis(Vector3.UP, PI).scaled(Vector3.ONE * UNIT)
 	for k: String in PARTS:
 		var pivot: Vector3 = PIVOTS.get(PARTS[k], GRIP)

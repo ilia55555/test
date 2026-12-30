@@ -12,7 +12,7 @@ var _trigger: Node3D
 var _slide_t := 1.0                              # time since the last shot
 
 func _init() -> void:
-	name = "pistol"
+	name = "pistol"; slide_travel = TRAVEL
 	var top := Models.create("pistol"); var turn := Basis(Vector3.UP, PI).scaled(Vector3.ONE * UNIT); var node := {}
 	for k: String in ["base", "mag", "trigger", "slide", "hammer"]:
 		var pivot := Vector3(0, 3.9, 5.2) if k == "trigger" else GRIP
@@ -37,10 +37,10 @@ func _init() -> void:
 	var q := Models.suppressor(1, 0.0150)
 	if q: add_suppressor(q.node, q.length, 0.0150)
 
-func shot() -> void: _slide_t = 0.0
+func shot() -> void: super.shot(); _slide_t = 0.0
 
 func advance(delta: float, pull: float) -> void:
 	super.advance(delta, pull); _slide_t += delta
 	var open := maxf(0.0, 1.0 - absf(_slide_t - 0.035) / 0.035)
-	if capacity > 0 and (rounds == 0 and not reloading() and _slide_t > 0.035 or reloading() and _dry and _r < R_BOLT): open = 1.0     # stays open when empty
+	if capacity > 0 and (rounds == 0 and not reloading() and _slide_t > 0.035 or reloading() and locked_open()): open = 1.0     # stays open when empty
 	_slide.position.z = TRAVEL * open; _trigger.rotation.x = -0.20 * pull

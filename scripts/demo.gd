@@ -71,7 +71,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif k == KEY_T:
 			if arms.item and not arms.is_busy() or arms.item is Gun: arms.item.toggle_suppressor()
 		elif k == KEY_V:
-			if arms.item is AnimatedPistol and arms.is_ready(): arms.item.inspect()
+			if arms.item and arms.is_ready(): arms.item.inspect()
 		elif k >= KEY_1 and k <= KEY_9: _select(DemoItems.names()[k - KEY_1])
 
 func _shots(dir: String) -> void:
@@ -89,15 +89,18 @@ func _shots(dir: String) -> void:
 		var file := k
 		var aimed := k.ends_with("+"); k = k.trim_suffix("+")
 		var tail := k.get_slice("@", 1) if "@" in k else ""; k = k.get_slice("@", 0)
-		if tail != "" and not tail.begins_with("r"): at = float(tail)
+		if tail != "" and tail.is_valid_float(): at = float(tail)
 		_select("" if k in ["", "open", "palms", "fist"] else k)
 		arms.trigger = 1.0 if k == "fist" else 0.0
 		arms.show_palms = k == "palms"
 		arms.snap()
+		if arms.item: arms.item.finish_action()
 		if arms.item is Gun: arms.item.fitted = at > 0.0; arms.item.seek(maxf(at, 0.0)); arms.snap()
 		if arms.item is AnimatedPistol and at > 0.0: arms.item.fitted = true; arms.item._sup.show()
+		if tail.begins_with("i"): arms.item._look_t = float(tail.substr(1)); arms.snap()
 		if tail.begins_with("r"): arms.item.seek_reload(float(tail.substr(1))); arms.snap()
 		arms.aiming = aimed; arms.snap(); cam.fov = player.aim_fov if aimed else player.hip_fov
+		if tail.begins_with("w") or tail.begins_with("u"): arms.pose_walk(float(tail.substr(1)), tail.begins_with("u"))
 		if eye and arms.item: eye.look_at(arms.item.global_position)
 		for i in 3: await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, file if file else "open"])

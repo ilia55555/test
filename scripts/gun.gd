@@ -36,10 +36,10 @@ func is_suppressed() -> bool: return _time == DURATION
 func muzzle_point() -> Vector3: return seat + Vector3(0, 0, -length) if is_suppressed() else muzzle
 
 func toggle_suppressor() -> void:
-	if reloading() or _part == null: return
+	if super.busy() or _part == null: return
 	fitted = not fitted
 
-func busy() -> bool: return screwing() or reloading()
+func busy() -> bool: return screwing() or super.busy()
 
 func screwing() -> bool: return _time != _goal()
 
@@ -65,7 +65,7 @@ func carry() -> Transform3D:
 
 ## {"hand", "pose"} in item space. `normal` = the solved grip on the handguard, `view` = camera space -> item space.
 func left_hand(solver: HandSolver, normal: Dictionary, view: Transform3D) -> Dictionary:
-	if reloading(): return super.left_hand(solver, normal, view)
+	if super.busy(): return super.left_hand(solver, normal, view)
 	if not screwing() and (_time == 0.0 or _time == DURATION): return normal
 	if _hold.is_empty():
 		var c := CylinderShape3D.new(); c.radius = radius; c.height = length
