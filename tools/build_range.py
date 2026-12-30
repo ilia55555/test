@@ -55,3 +55,27 @@ t = t_(.28); out('mag_out', click(t, .01, 1500, .008, .8) + scrape(t, .04, .16),
 t = t_(.30); out('mag_in', scrape(t, 0, .09) + click(t, .10, 900, .014, 1.2) + click(t, .115, 2100, .007, .7), .45)
 t = t_(.28); out('bolt', click(t, .005, 1900, .006, .5) + scrape(t, .02, .05) + click(t, .07, 1100, .016, 1.3) + click(t, .08, 2700, .008, .6), .50)
 t = t_(.30); out('thread', scrape(t, 0, .28) * .8, .16)
+t = t_(.22); out('hit_body', lp(noise(t), 600) * np.exp(-t / .03) * 1.4 + bp(noise(t), 900, 2600) * np.exp(-t / .012) * .5, .55)
+t = t_(.20); out('whiz', bp(noise(t), 1800, 7000) * np.exp(-((t - .035) / .018) ** 2) + np.exp(-t / .004) * noise(t) * .9, .45)
+t = t_(.55); out('hit_metal', click(t, 0, 1180, .10, 1) + click(t, 0, 2710, .05, .6) + bp(noise(t), 2000, 8000) * np.exp(-t / .008) * .8, .45)
+t = t_(.35); out('popup', bp(noise(t), 300, 1500) * np.sin(np.pi * np.clip(t / .3, 0, 1)) * .35 + click(t, .28, 520, .03, 1), .40)
+
+# ---- pop-up targets: cardboard with a gunman, white with a person holding the hands up
+W, H = 512, 1024
+def person(d, col, hands):
+    d.ellipse([206, 60, 306, 190], fill=col); d.rectangle([232, 170, 280, 230], fill=col)
+    d.polygon([(150, 235), (362, 235), (380, 300), (350, 560), (162, 560), (132, 300)], fill=col)
+    d.polygon([(162, 550), (350, 550), (372, 1010), (276, 1010), (256, 650), (236, 1010), (140, 1010)], fill=col)
+    if hands:
+        for g in (-1, 1): X = lambda x: 256 + g * x; d.line([(X(105), 262), (X(190), 330), (X(205), 130)], fill=col, width=52, joint='curve'); d.ellipse([X(205) - 34, 70, X(205) + 34, 150], fill=col)
+    else:
+        d.line([(145, 265), (100, 400), (236, 390)], fill=col, width=56, joint='curve'); d.line([(367, 265), (410, 380), (330, 372)], fill=col, width=56, joint='curve')
+def target(name, paper, ink, hands):
+    im = Image.new('RGB', (W, H), paper); d = ImageDraw.Draw(im); person(d, ink, hands)
+    if hands: d.ellipse([196, 330, 316, 450], fill=(40, 120, 70)); d.rectangle([246, 350, 266, 430], fill=(235, 235, 230)); d.rectangle([216, 380, 296, 400], fill=(235, 235, 230))
+    else:
+        d.line([(120, 362), (440, 362)], fill=(8, 8, 8), width=26); d.polygon([(250, 370), (285, 370), (300, 450), (268, 455)], fill=(8, 8, 8)); d.rectangle([216, 100, 296, 122], fill=(150, 30, 26))
+        d.ellipse([196, 290, 316, 410], outline=(150, 145, 135), width=4); d.ellipse([222, 316, 290, 384], outline=(150, 145, 135), width=4)
+    a = np.asarray(im.filter(ImageFilter.GaussianBlur(1.2))).astype(float); n = ndi.gaussian_filter(rng.standard_normal((H, W)), 1.0); m = ndi.gaussian_filter(rng.standard_normal((H, W)), 40)
+    a *= (1 + .03 * n / n.std() + .04 * m / m.std())[..., None]; Image.fromarray(a.clip(0, 255).astype('u1')).save(f'{R}/range/{name}.jpg', quality=90)
+target('hostile', (168, 128, 84), (44, 42, 40), False); target('civil', (222, 220, 212), (70, 92, 120), True)

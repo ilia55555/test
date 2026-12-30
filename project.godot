@@ -2,9 +2,13 @@ config_version=5
 
 [application]
 
-config/name="FPS Hands"
-run/main_scene="res://scenes/demo.tscn"
+config/name="Black Glove"
+run/main_scene="res://scenes/game.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
+
+[filesystem]
+
+import/blender/enabled=false
 
 [display]
 

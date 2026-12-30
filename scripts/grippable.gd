@@ -57,6 +57,9 @@ const M_BOLT := 1.78
 const M_CATCH := 1.62
 
 var rounds := 0
+var stock := -1                                            ## rounds in the pouches, -1 = endless
+var damage := 30.0
+var _left := 0                                             # rounds of the magazine that was pulled out
 var mag_shapes := []                                       ## [[Shape3D, Transform3D]] of the seated magazine, for the fingers
 var _r := -1.0                                             # reload clock, < 0 = not reloading
 var _dry := false                                          # started empty: the bolt has to be released
@@ -71,7 +74,16 @@ func fill(count: int) -> void:
 	capacity = count; rounds = count; _mag_rest = magazine.transform
 	_spare = magazine.duplicate(); add_child(_spare); _spare.hide()
 
+## The old magazine leaves, the fresh one is in. What was left in the old one goes back to the pouch.
+func _mag_leaves() -> void: _left = rounds; rounds = 0; cue.emit("mag_out")
+
+func _mag_seated() -> void:
+	if stock < 0: rounds = capacity
+	else: rounds = mini(capacity, _left + stock); stock += _left - rounds
+	_left = 0
+
 func reload() -> bool:
+	if stock == 0: return false
 	if capacity == 0 or rounds >= capacity or busy(): return false
 	_r = 0.0; _dry = rounds == 0
 	return true
@@ -90,6 +102,8 @@ func inspect() -> void:
 
 func _end_reload() -> void:
 	_r = -1.0
+	if stock >= 0: stock += _left
+	_left = 0
 	if magazine: magazine.transform = _mag_rest; magazine.show()
 	if _spare: _spare.hide()
 
@@ -130,9 +144,9 @@ func advance(delta: float, _pull: float) -> void:
 		if _look_t >= HandMoves.length("inspect"): _look_t = -1.0
 	if _r < 0.0: return
 	var before := _r; _r += delta; var copied := HandMoves.ready()
-	if _passed(before, M_OUT if copied else R_GRAB): rounds = 0; cue.emit("mag_out")
+	if _passed(before, M_OUT if copied else R_GRAB): _mag_leaves()
 	if _passed(before, (M_IN if copied else R_IN) - 0.08): cue.emit("mag_in")
-	if _passed(before, M_IN if copied else R_IN): rounds = capacity
+	if _passed(before, M_IN if copied else R_IN): _mag_seated()
 	if _dry and _passed(before, (M_CATCH if long_gun else M_BOLT) if copied else R_BOLT): cue.emit("bolt")
 	if _r >= _reload_end(): _end_reload()
 

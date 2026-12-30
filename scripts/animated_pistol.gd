@@ -114,6 +114,8 @@ func busy() -> bool: return reloading() or _change >= 0.0 or _look
 
 func finish_action() -> void:
 	_r = -1.0; _look = false
+	if stock >= 0: stock += _left
+	_left = 0
 	if _change >= 0.0: _change = -1.0; _sup.visible = fitted
 	_pose("own/idle")
 
@@ -127,11 +129,11 @@ func toggle_suppressor() -> void:
 func advance(delta: float, _pull: float) -> void:
 	if _r >= 0.0:
 		var before := _r; _r += delta
-		if _passed(before, 0.66 if _dry else 0.42): rounds = 0; cue.emit("mag_out")
+		if _passed(before, 0.66 if _dry else 0.42): _mag_leaves()
 		if _passed(before, 1.18): cue.emit("mag_in")
-		if _passed(before, 1.25): rounds = capacity
+		if _passed(before, 1.25): _mag_seated()
 		if _dry and _passed(before, 1.80): cue.emit("bolt")
-		if _r >= _reload_end(): _r = -1.0; rounds = capacity
+		if _r >= _reload_end(): _r = -1.0
 	if _change >= 0.0:
 		var before := _change; _change += delta
 		for t: float in [0.45, 0.75, 1.05]:
