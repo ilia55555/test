@@ -1,0 +1,17 @@
+[gd_resource type="ORMMaterial3D" load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/arms/sleeve_albedo.jpg" id="1"]
+[ext_resource type="Texture2D" path="res://assets/arms/sleeve_normal.jpg" id="2"]
+[ext_resource type="Texture2D" path="res://assets/arms/sleeve_orm.jpg" id="3"]
+
+[resource]
+albedo_color = Color(0.62, 0.62, 0.64, 1)
+metallic_specular = 0.22
+albedo_texture = ExtResource("1")
+orm_texture = ExtResource("3")
+normal_enabled = true
+normal_texture = ExtResource("2")
+ao_enabled = true
+ao_light_affect = 0.35
+texture_filter = 5
+cull_mode = 2

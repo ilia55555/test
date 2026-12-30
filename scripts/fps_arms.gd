@@ -1,0 +1,115 @@
+class_name FpsArms
+extends Node3D
+## First-person arms. Add under a Camera3D and call hold(item) / release().
+
+@export var glove: Material = preload("res://assets/arms/glove.tres")
+@export var sleeve: Material = preload("res://assets/arms/sleeve.tres")
+@export var switch_time := 0.28
+@export var finger_speed := 14.0
+@export var sway := 1.0
+
+var item: Grippable
+var show_palms := false                       ## empty hands: palms up instead of backs
+var trigger := 0.0                               ## 0..1, squeezes the trigger finger
+var _sk: Skeleton3D
+var _solver := {}
+var _mod := {}
+var _grip := {}                                  # side -> solve() result
+var _raise := 0.0                                # 0 lowered, 1 in view
+var _next: Grippable
+var _palms := 0.0
+var _switching := false
+var _time := 0.0
+var _look := Vector2.ZERO
+var _kick := 0.0
+var _kick_v := 0.0
+var _holder := Node3D.new()
+
+func _ready() -> void:
+	var model: Node3D = preload("res://assets/arms/fps_arms.glb").instantiate()
+	add_child(model); add_child(_holder)
+	model.position = Vector3(0, -0.21, -0.505)   # shoulders just behind and below the camera
+	_sk = model.find_children("*", "Skeleton3D", true, false)[0]
+	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		m.material_override = glove if "Glove" in m.name else sleeve
+		m.extra_cull_margin = 1.0
+	for s: String in ["Right", "Left"]:
+		_solver[s] = HandSolver.new(_sk, s)
+		var a := ArmModifier.new(); a.name = s + "Arm"; _sk.add_child(a); a.setup(_solver[s], _sk); _mod[s] = a
+	_apply(0.0, true)
+
+func hold(new_item: Grippable) -> void:
+	_next = new_item; _switching = true
+
+func release() -> void:
+	hold(null)
+
+func kick(strength := 1.0) -> void:
+	_kick_v += 9.0 * strength
+
+func add_look(relative: Vector2) -> void:
+	_look = (_look + relative * 0.0006).limit_length(0.05)
+
+## Jump to the final state without animation.
+func snap() -> void:
+	if _switching: _swap()
+	_raise = 1.0; _apply(0.0, true)
+
+func _process(delta: float) -> void:
+	_time += delta
+	_look = _look.lerp(Vector2.ZERO, 1.0 - exp(-9.0 * delta))
+	_kick_v += (-420.0 * _kick - 26.0 * _kick_v) * delta; _kick += _kick_v * delta
+	if _switching:
+		_raise = move_toward(_raise, 0.0, delta / switch_time)
+		if _raise <= 0.0: _swap()
+	else:
+		_raise = move_toward(_raise, 1.0, delta / switch_time)
+	_apply(delta, false)
+
+func _swap() -> void:
+	_switching = false
+	if item: _holder.remove_child(item)
+	item = _next; _next = null; _grip.clear()
+	if item == null: return
+	if item.get_parent(): item.get_parent().remove_child(item)
+	_holder.add_child(item); item.transform = Transform3D.IDENTITY
+	var obs := item.obstacles()
+	if item.right_grip:
+		_grip.Right = _solver.Right.solve(_local(item.right_grip), obs, item.right_style, item.thumb_oppose, item.splay, item.trigger_pose)
+	if item.left_grip:
+		if item.left_wraps_right and _grip.has("Right"):
+			for s in _solver.Right.segments(_grip.Right.pose, _grip.Right.hand):
+				var c := CapsuleShape3D.new(); c.radius = s[2]; c.height = s[0].distance_to(s[1]) + 2.0 * s[2]
+				obs.append([c, Transform3D(Basis(Quaternion(Vector3.UP, (s[1] - s[0]).normalized())), (s[0] + s[1]) * 0.5)])
+		_grip.Left = _solver.Left.solve(_local(item.left_grip), obs, item.left_style, item.left_thumb_oppose, item.splay, item.trigger_pose)
+
+func _local(m: Node3D) -> Transform3D:
+	return item.global_transform.affine_inverse() * m.global_transform
+
+func grip_info() -> Dictionary: return _grip
+
+func _apply(delta: float, instant: bool) -> void:
+	var e := smoothstep(0.0, 1.0, _raise)
+	_palms = float(show_palms) if instant else move_toward(_palms, float(show_palms), delta * 2.5)
+	var low := Transform3D(Basis.from_euler(Vector3(-0.7, 0.15, 0.0)), Vector3(0.0, -0.34, 0.10) * (1.0 - e))
+	low.basis = Basis.IDENTITY.slerp(low.basis, 1.0 - e)
+	var br := Vector3(sin(_time * 0.9) * 0.0012, sin(_time * 1.7) * 0.0022, 0.0) * sway
+	var sw := Transform3D(Basis.from_euler(Vector3(-_look.y * 1.4 + _kick * 0.35, -_look.x * 1.4, -_look.x * 1.2)), Vector3(-_look.x, _look.y, _kick * 0.09) * 0.5 + br)
+	var base := sw * low
+	if item:
+		_holder.transform = base * Transform3D(Basis.from_euler(item.hold_rotation * PI / 180.0), item.hold_position)
+	for s: String in ["Right", "Left"]:
+		var m: ArmModifier = _mod[s]; var g := 1.0 if s == "Right" else -1.0
+		var want: Dictionary
+		if _grip.has(s):
+			m.target = _holder.global_transform * (_grip[s].hand as Transform3D)
+			want = _grip[s].pose
+			if s == "Right" and item.right_style == HandSolver.Style.TRIGGER and trigger > 0.0:
+				want = want.duplicate(true); want.angles[1][1] += 16.0 * trigger; want.angles[1][2] += 8.0 * trigger
+		else:
+			var turn := lerpf(1.05, -0.75, smoothstep(0.0, 1.0, _palms)) * g
+			var idle := Transform3D(Basis.from_euler(Vector3(lerpf(0.85, 0.42, _palms), 0.20 * g, turn)), Vector3(0.12 * g, -0.10, -0.34))
+			if item: idle.origin.y -= 0.22; idle.origin.z += 0.12
+			m.target = global_transform * base * idle
+			want = HandSolver.blend(HandSolver.relaxed(), HandSolver.fist(), trigger if item == null else 0.0)
+		m.pose = want if instant else HandSolver.blend(m.pose, want, 1.0 - exp(-finger_speed * delta))
