@@ -25,3 +25,16 @@ func obstacles() -> Array:
 			p = p.get_parent()
 		out.append([c.shape, x])
 	return out
+
+## Hooks for items with their own animation (see m4.gd).
+func busy() -> bool: return false
+
+func finish_action() -> void: pass
+
+func advance(_delta: float, _pull: float) -> void: pass
+
+## Item transform in camera space.
+func carry() -> Transform3D:
+	return Transform3D(Basis.from_euler(hold_rotation * PI / 180.0), hold_position)
+
+func left_hand(_solver: HandSolver, normal: Dictionary, _view: Transform3D) -> Dictionary: return normal

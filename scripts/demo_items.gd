@@ -24,11 +24,12 @@ static func _grip(r: Grippable, pos: Vector3, fingers: Vector3, thumb: Vector3) 
 	var m := Marker3D.new(); m.transform = Transform3D(Basis(y.cross(z), y, z), pos); r.add_child(m); return m
 
 static func names() -> Array[String]:
-	return ["pistol", "rifle", "flashlight", "ball", "can", "bat", "crate", "card", "pen"]
+	return ["pistol", "m4", "flashlight", "ball", "can", "bat", "crate", "card", "pen"]
 
 static func create(kind: String) -> Grippable:
+	if kind == "m4": return M4.new()
 	var r := Grippable.new(); r.name = kind
-	var steel := _mat(Color(0.10, 0.105, 0.11), 0.38, 0.85); var poly := _mat(Color(0.055, 0.055, 0.058), 0.7)
+	var steel := _mat(Color(0.10, 0.105, 0.11), 0.38, 0.85)
 	var tan_ := _mat(Color(0.30, 0.24, 0.16), 0.75); var orange := _mat(Color(0.75, 0.22, 0.05), 0.6)
 	match kind:
 		"pistol":
@@ -41,18 +42,6 @@ static func create(kind: String) -> Grippable:
 			r.left_grip = _grip(r, Vector3(-0.015, -0.012, -0.012), Vector3(0.10, -0.42, -1), Vector3(0, 1, -0.3))
 			r.right_style = HandSolver.Style.TRIGGER; r.left_wraps_right = true
 			r.thumb_oppose = 44; r.left_thumb_oppose = 24; r.hold_position = Vector3(0.05, -0.130, -0.40)
-		"rifle":
-			_box(r, Vector3(0.030, 0.100, 0.044), Vector3(0, -0.012, 0), poly, Vector3(-20, 0, 0))
-			_box(r, Vector3(0.036, 0.062, 0.230), Vector3(0, 0.070, -0.060), steel)
-			_box(r, Vector3(0.024, 0.150, 0.060), Vector3(0, -0.020, -0.125), poly, Vector3(10, 0, 0))
-			_cyl(r, 0.024, 0.250, Vector3(0, 0.078, -0.300), tan_, Vector3(90, 0, 0))
-			_cyl(r, 0.009, 0.140, Vector3(0, 0.082, -0.490), steel, Vector3(90, 0, 0))
-			_box(r, Vector3(0.030, 0.070, 0.180), Vector3(0, 0.055, 0.145), poly)
-			_box(r, Vector3(0.022, 0.030, 0.060), Vector3(0, 0.118, -0.060), steel)
-			r.right_grip = _grip(r, Vector3(0.016, 0.0, 0.0), Vector3(0, -0.14, -1), Vector3.UP)
-			r.left_grip = _grip(r, Vector3(0, 0.054, -0.270), Vector3(1, 0.0, -0.75), Vector3(-0.75, 0, -1))
-			r.right_style = HandSolver.Style.TRIGGER; r.thumb_oppose = 45; r.left_thumb_oppose = 20
-			r.hold_position = Vector3(0.095, -0.200, -0.27)
 		"flashlight":
 			_cyl(r, 0.0135, 0.130, Vector3.ZERO, steel, Vector3(90, 0, 0))
 			_cyl(r, 0.0190, 0.035, Vector3(0, 0, -0.080), steel, Vector3(90, 0, 0))

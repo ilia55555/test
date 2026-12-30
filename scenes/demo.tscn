@@ -76,4 +76,4 @@ script = ExtResource("2")
 [node name="Label" type="Label" parent="UI"]
 offset_left = 20.0
 offset_top = 16.0
-text = "1-9: grab item    0: empty hands    F: turn hands    LMB: trigger / fist    RMB: look"
+text = "1-9: grab item    0: empty hands    F: turn hands    T: suppressor    LMB: trigger / fist    RMB: look"

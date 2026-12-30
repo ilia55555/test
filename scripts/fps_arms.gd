@@ -68,7 +68,7 @@ func _process(delta: float) -> void:
 
 func _swap() -> void:
 	_switching = false
-	if item: _holder.remove_child(item)
+	if item: item.finish_action(); _holder.remove_child(item)
 	item = _next; _next = null; _grip.clear()
 	if item == null: return
 	if item.get_parent(): item.get_parent().remove_child(item)
@@ -97,14 +97,17 @@ func _apply(delta: float, instant: bool) -> void:
 	var sw := Transform3D(Basis.from_euler(Vector3(-_look.y * 1.4 + _kick * 0.35, -_look.x * 1.4, -_look.x * 1.2)), Vector3(-_look.x, _look.y, _kick * 0.09) * 0.5 + br)
 	var base := sw * low
 	if item:
-		_holder.transform = base * Transform3D(Basis.from_euler(item.hold_rotation * PI / 180.0), item.hold_position)
+		item.advance(delta, trigger if not item.busy() else 0.0)
+		_holder.transform = base * item.carry()
 	for s: String in ["Right", "Left"]:
 		var m: ArmModifier = _mod[s]; var g := 1.0 if s == "Right" else -1.0
 		var want: Dictionary
 		if _grip.has(s):
-			m.target = _holder.global_transform * (_grip[s].hand as Transform3D)
-			want = _grip[s].pose
-			if s == "Right" and item.right_style == HandSolver.Style.TRIGGER and trigger > 0.0:
+			var g_now: Dictionary = _grip[s]
+			if s == "Left": g_now = item.left_hand(_solver.Left, g_now, _holder.transform.affine_inverse() * base)
+			m.target = _holder.global_transform * (g_now.hand as Transform3D)
+			want = g_now.pose
+			if s == "Right" and item.right_style == HandSolver.Style.TRIGGER and trigger > 0.0 and not item.busy():
 				want = want.duplicate(true); want.angles[1][1] += 16.0 * trigger; want.angles[1][2] += 8.0 * trigger
 		else:
 			var turn := lerpf(1.05, -0.75, smoothstep(0.0, 1.0, _palms)) * g
