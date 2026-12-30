@@ -25,6 +25,7 @@ def refit(G):
         G[..., k] = axis + (G[..., k] - mid[:, None]) * (want / wid)[:, None]
     return G
 G = refit(G)
+SIZE = .93                                        # whole arm; keep in step with HandSolver.SIZE
 
 # name -> (head, tail, palmar, parent)
 A = np.array; pal = A([-1., 0, 0]); B = {}
@@ -69,13 +70,13 @@ bpy.context.view_layer.objects.active = ao; bpy.ops.object.mode_set(mode='EDIT')
 for side, s in (('Right', 1), ('Left', -1)):
     mir = A([s, 1, 1]); off = A([s * HALF, 0, 0])
     for n in names:
-        h, t, p, par = B[n]; e = ad.edit_bones.new(side + n); h, t, p = h * mir + off, t * mir + off, p * mir
+        h, t, p, par = B[n]; e = ad.edit_bones.new(side + n); h, t, p = h * SIZE * mir + off, t * SIZE * mir + off, p * mir
         e.head, e.tail = h, t; e.align_roll(Vector(p))
         if par: e.parent = ad.edit_bones[side + par]
 bpy.ops.object.mode_set(mode='OBJECT')
 mats = {n: bpy.data.materials.new(n) for n in ('glove', 'sleeve')}
 def add(name, mat, side, s, P, F, UV, W):
-    P = P * [s, 1, 1] + [s * HALF, 0, 0]
+    P = P * SIZE * [s, 1, 1] + [s * HALF, 0, 0]
     ctr = P[F].mean(1); nn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 3]] - P[F[:, 0]])
     flip = (nn * (ctr - P.mean(0)))[:, [0, 2]].sum() < 0
     if flip: F, UV = F[:, ::-1], UV[:, ::-1]

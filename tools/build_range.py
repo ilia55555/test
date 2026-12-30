@@ -50,3 +50,8 @@ t = t_(.25); out('hit_wall', bp(noise(t), 500, 3500) * np.exp(-t / .02) + bp(noi
 t = t_(.45); out('casing', sum(click(t, a, f, .03, g) for a, f, g in ((0, 4300, 1), (.11, 4700, .6), (.18, 4450, .35), (.22, 4800, .2))), .22)
 for i in (1, 2): t = t_(.16); out(f'step{i}', lp(noise(t), 420 + 90 * i) * np.exp(-t / .03) + bp(noise(t), 1500, 4500) * np.exp(-t / .02) * .10, .30)
 t = t_(.10); out('dry', click(t, 0, 2600, .006, 1) + bp(noise(t), 2000, 6000) * np.exp(-t / .004) * .4, .25)
+scrape = lambda t, a, d: (t >= a) * bp(noise(t), 1200, 5200) * np.sin(np.pi * np.clip((t - a) / d, 0, 1)) * .35
+t = t_(.28); out('mag_out', click(t, .01, 1500, .008, .8) + scrape(t, .04, .16), .35)
+t = t_(.30); out('mag_in', scrape(t, 0, .09) + click(t, .10, 900, .014, 1.2) + click(t, .115, 2100, .007, .7), .45)
+t = t_(.28); out('bolt', click(t, .005, 1900, .006, .5) + scrape(t, .02, .05) + click(t, .07, 1100, .016, 1.3) + click(t, .08, 2700, .008, .6), .50)
+t = t_(.30); out('thread', scrape(t, 0, .28) * .8, .16)

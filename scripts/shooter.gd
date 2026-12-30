@@ -21,7 +21,7 @@ var _snd := {}
 
 func _ready() -> void:
 	top_level = true; global_transform = Transform3D.IDENTITY
-	for n: String in ["shot", "shot_suppressed", "hit_paper", "hit_wall", "casing", "dry"]: _snd[n] = load("res://assets/sounds/%s.wav" % n)
+	for n: String in ["shot", "shot_suppressed", "hit_paper", "hit_wall", "casing", "dry", "mag_out", "mag_in", "bolt", "thread"]: _snd[n] = load("res://assets/sounds/%s.wav" % n)
 	for n: String in ["hole_paper", "hole_wall", "flash"]:
 		var m := StandardMaterial3D.new(); m.albedo_texture = load("res://assets/range/%s.png" % n); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.roughness = 0.95; _mats[n] = m
@@ -37,7 +37,8 @@ func step(delta: float, pressed: bool) -> void:
 	_cool = maxf(_cool - delta, 0.0)
 	var gun := player.arms.item
 	if pressed and gun and gun.shoots and player.arms.is_ready() and _cool <= 0.0 and (gun.automatic or not _was):
-		_fire(gun)
+		if gun.capacity == 0 or gun.rounds > 0: _fire(gun)
+		elif not _was: cue("dry"); gun.reload()
 	_was = pressed
 	_flash_t -= delta
 	if _flash_t <= 0.0: _flash.hide(); _light.light_energy = 0.0
@@ -46,6 +47,8 @@ func step(delta: float, pressed: bool) -> void:
 func _fire(gun: Grippable) -> void:
 	var cam := player.cam; var quiet := gun.is_suppressed()
 	_cool = 60.0 / gun.rpm
+	if gun.capacity > 0: gun.rounds -= 1
+	gun.shot()
 	# hip fire spreads, more while moving; aimed fire goes where the sights point
 	var a := player.arms.aim_amount()
 	var spread := deg_to_rad(lerpf(1.1 + 0.35 * player.speed(), 0.03 + 0.12 * player.speed(), a))
@@ -68,6 +71,9 @@ func _fire(gun: Grippable) -> void:
 	if gun.ejection != Vector3.ZERO: _eject(frame * gun.ejection, cam.global_basis)
 	player.arms.kick(gun.recoil * lerpf(1.0, 0.6, a)); player.add_recoil(gun.recoil)
 	fired.emit(points)
+
+## Sound of the hands working on the gun.
+func cue(what: String) -> void: _play(what, player.arms.global_position - player.cam.global_basis.z * 0.3, -3.0)
 
 func clear_holes() -> void:
 	for h in _holes:

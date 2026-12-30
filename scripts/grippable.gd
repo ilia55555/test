@@ -26,6 +26,54 @@ extends Node3D
 @export var sight := Vector3.ZERO                          ## rear sight, the front sight is straight ahead of it; zero = cannot aim
 @export var eye_relief := 0.10                             ## camera to rear sight while aiming
 
+@export_group("Magazine")
+@export var capacity := 0                                  ## 0 = never runs dry, no reload
+@export var magazine: Node3D
+@export var mag_grip: Marker3D                             ## left palm on the seated magazine
+@export var mag_out := Vector3(0, -0.15, 0)                ## way out of the well
+@export var mag_drops := false                             ## falls out by itself instead of being pulled
+@export var mag_slide := Vector3.ZERO                      ## hand moves by this while pushing the magazine home
+@export var catch_move := Vector3(-0.03, 0.08, 0.03)       ## hand from the magazine to the bolt catch
+@export var reload_turn := Vector3(0.28, 0.22, -0.30)      ## added to the hold, radians
+@export var reload_shift := Vector3(-0.03, 0.05, -0.02)
+
+signal cue(sound: String)
+
+## Moments of the reload in seconds.
+const R_GRAB := 0.35
+const R_OUT := 0.52
+const R_POUCH := 0.90
+const R_NEW := 1.02
+const R_WELL := 1.45
+const R_IN := 1.62
+const R_BOLT := 2.02
+
+var rounds := 0
+var mag_shapes := []                                       ## [[Shape3D, Transform3D]] of the seated magazine, for the fingers
+var _r := -1.0                                             # reload clock, < 0 = not reloading
+var _dry := false                                          # started empty: the bolt has to be released
+var _mag_rest := Transform3D.IDENTITY
+var _mag_hold := {}
+var _mag_open := {}
+
+func fill(count: int) -> void:
+	capacity = count; rounds = count; _mag_rest = magazine.transform
+
+func reload() -> bool:
+	if capacity == 0 or rounds >= capacity or busy(): return false
+	_r = 0.0; _dry = rounds == 0
+	return true
+
+func reloading() -> bool: return _r >= 0.0
+
+func _reload_end() -> float: return 2.45 if _dry else 2.10
+
+func _end_reload() -> void:
+	_r = -1.0
+	if magazine: magazine.transform = _mag_rest; magazine.show()
+
+func _passed(before: float, t: float) -> bool: return before < t and _r >= t
+
 func obstacles() -> Array:
 	var out := []
 	for c: CollisionShape3D in find_children("*", "CollisionShape3D", true, false):
@@ -36,16 +84,45 @@ func obstacles() -> Array:
 		out.append([c.shape, x])
 	return out
 
-## Hooks for items with their own animation (see m4.gd).
-func busy() -> bool: return false
+## Hooks for guns (see gun.gd, animated_pistol.gd).
+var own_hands := false                                     ## the model brings its own animated arms
+var pace := 0.0                                            ## set by FpsArms: walking, running, aiming
+var run := false
+var aimed := false
+var aim_w := 0.0                                           ## 0..1 while the sights come up
 
-func finish_action() -> void: pass
+func shot() -> void: pass
 
-func advance(_delta: float, _pull: float) -> void: pass
+func can_suppress() -> bool: return false
+
+func toggle_suppressor() -> void: pass
+
+func wrist(_side: String) -> Vector3: return Vector3.ZERO
+
+func busy() -> bool: return reloading()
+
+func finish_action() -> void: _end_reload()
+
+func advance(delta: float, _pull: float) -> void:
+	if _r < 0.0: return
+	var before := _r; _r += delta
+	if _passed(before, R_GRAB): rounds = 0; cue.emit("mag_out")
+	if _passed(before, R_IN - 0.10): cue.emit("mag_in")
+	if _passed(before, R_IN): rounds = capacity
+	if _dry and _passed(before, R_BOLT): cue.emit("bolt")
+	if _r >= _reload_end(): _end_reload()
+
+## Jumps to a moment of the reload (render checks).
+func seek_reload(t: float) -> void: _r = t; _dry = true
 
 ## Item transform in camera space.
 func carry() -> Transform3D:
-	return Transform3D(Basis.from_euler(hold_rotation * PI / 180.0), hold_position)
+	var rest := Transform3D(Basis.from_euler(hold_rotation * PI / 180.0), hold_position)
+	if _r < 0.0: return rest
+	var w := smoothstep(0.0, R_GRAB, _r) * (1.0 - smoothstep(_reload_end() - 0.40, _reload_end(), _r))
+	var push := smoothstep(R_IN - 0.06, R_IN, _r) * (1.0 - smoothstep(R_IN, R_IN + 0.16, _r))      # the magazine hits home
+	var turned := Transform3D(Basis.from_euler(reload_turn) * rest.basis, rest.origin + reload_shift + Vector3(0, 0.014 * push, 0))
+	return rest.interpolate_with(turned, w)
 
 ## Item transform in camera space with the sights on the middle of the screen.
 func aim_pose() -> Transform3D:
@@ -58,4 +135,45 @@ func is_suppressed() -> bool: return false
 ## Distance from the camera to the end of the item in the normal hold.
 func length_ahead() -> float: return -hold_position.z - muzzle_point().z + 0.08
 
-func left_hand(_solver: HandSolver, normal: Dictionary, _view: Transform3D) -> Dictionary: return normal
+## {"hand", "pose"} in item space. `normal` = the solved grip, `view` = camera space -> item space.
+func left_hand(solver: HandSolver, normal: Dictionary, view: Transform3D) -> Dictionary:
+	if _r < 0.0: return normal
+	if _mag_hold.is_empty():
+		_mag_hold = solver.solve(global_transform.affine_inverse() * mag_grip.global_transform, mag_shapes, HandSolver.Style.POWER, 24.0, 0.0, trigger_pose)
+		_mag_open = HandSolver.blend(_mag_hold.pose, HandSolver.make_pose(0.0, 24.0), 0.55)
+	var hold: Transform3D = _mag_hold.hand
+	var home := Transform3D.IDENTITY; var out := Transform3D(home.basis, mag_out)
+	var pouch := view * Transform3D(Basis.from_euler(Vector3(0.35, -0.3, 0.0)), Vector3(-0.16, -0.50, -0.16)) * Transform3D(Basis.IDENTITY, -mag_grip.position)
+	var m := home                                          # how far the magazine is from its seat
+	if _r > R_WELL: m = out.interpolate_with(home, ease(clampf((_r - R_WELL) / (R_IN - R_WELL), 0.0, 1.0), 1.8))
+	elif _r > R_NEW: m = _blend_x(pouch, out, smoothstep(R_NEW, R_WELL, _r))
+	elif mag_drops:
+		var fall := maxf(_r - R_GRAB, 0.0); m = Transform3D(home.basis, mag_out.normalized() * 4.9 * fall * fall)
+	elif _r > R_OUT: m = _blend_x(out, pouch, smoothstep(R_OUT, R_POUCH, _r))
+	elif _r > R_GRAB: m = home.interpolate_with(out, smoothstep(R_GRAB, R_OUT, _r))
+	magazine.transform = m * _mag_rest
+	if mag_drops and _r < R_NEW:
+		var w := smoothstep(0.0, R_POUCH, _r)
+		return {"hand": _blend_x(normal.hand, pouch * hold, w), "pose": HandSolver.blend(normal.pose, _mag_hold.pose, w)}
+	if _r < R_GRAB:
+		var w := smoothstep(0.0, R_GRAB, _r)
+		return {"hand": _aside(_blend_x(normal.hand, hold, w), sin(w * PI)), "pose": HandSolver.blend(HandSolver.blend(normal.pose, _mag_hold.pose, w), _mag_open, sin(w * PI))}
+	if _r <= R_IN:
+		var s := smoothstep(R_WELL, R_IN, _r) if mag_slide != Vector3.ZERO else 0.0
+		return {"hand": (m * hold).translated(mag_slide * s), "pose": HandSolver.blend(_mag_hold.pose, _mag_open, s)}
+	var last := hold.translated(mag_slide); var t0 := R_IN + 0.06
+	if _dry:
+		var hit := hold.translated(catch_move)
+		if _r < R_BOLT:
+			var w := smoothstep(t0, R_BOLT, _r)
+			return {"hand": _aside(_blend_x(last, hit, w), sin(w * PI) * 0.8), "pose": HandSolver.blend(_mag_hold.pose, _mag_open, smoothstep(0.0, 0.4, w))}
+		last = hit; t0 = R_BOLT + 0.05
+	var back := smoothstep(t0, _reload_end(), _r)
+	var from: Dictionary = _mag_open if _dry or mag_slide != Vector3.ZERO else _mag_hold.pose
+	return {"hand": _aside(_blend_x(last, normal.hand, back), sin(back * PI)), "pose": HandSolver.blend(HandSolver.blend(from, normal.pose, back), _mag_open, sin(back * PI))}
+
+## Swings the hand out to the left and down, around the gun instead of through it.
+func _aside(x: Transform3D, w: float) -> Transform3D: return x.translated(Vector3(-0.035, -0.020, 0) * w)
+
+static func _blend_x(a: Transform3D, b: Transform3D, w: float) -> Transform3D:
+	return a.orthonormalized().interpolate_with(b.orthonormalized(), w)

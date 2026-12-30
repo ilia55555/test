@@ -11,6 +11,7 @@ const FINGERS: Array[String] = ["Thumb", "Index", "Middle", "Ring", "Pinky"]
 ## Collision radius of every phalanx (glove radius minus ~1 mm of padding squash).
 const RADII := [[0.0130, 0.0100, 0.0078], [0.0078, 0.0080, 0.0068], [0.0076, 0.0079, 0.0068],
 	[0.0072, 0.0075, 0.0064], [0.0064, 0.0066, 0.0060]]
+const SIZE := 0.93                               ## hand scale, same as in tools/build_rig.py; lengths below are for 1.0
 const TIP_EXTRA := 0.004
 ## Joint angles in degrees: fully open -> fully closed.
 const OPEN := [[-6.0, -8.0, -8.0], [-10.0, 0.0, 0.0], [-10.0, 0.0, 0.0], [-10.0, 0.0, 0.0], [-10.0, 0.0, 0.0]]
@@ -38,6 +39,8 @@ func _init(skeleton: Skeleton3D, hand_side: String) -> void:
 			assert(b >= 0, "missing bone " + side + f + part)
 			ids.append(b); rs.append(skeleton.get_bone_rest(b))
 		bones.append(ids); rests.append(rs)
+
+static func _r(f: int, j: int) -> float: return RADII[f][j] * SIZE
 
 ## Pose = {"angles": [5][3] degrees, "oppose": degrees, "splay": [5] degrees}
 static func make_pose(t: float, oppose := 10.0, splay := 0.0) -> Dictionary:
@@ -81,14 +84,14 @@ func finger_points(pose: Dictionary, f: int, hand: Transform3D) -> PackedVector3
 	for j in 3:
 		x = x * Transform3D(joint_basis(pose, f, j), rests[f][j].origin)
 		pts.append(x.origin)
-	pts.append(x * Vector3(0, (0.0149 if f == 0 else 0.012) + TIP_EXTRA, 0))
+	pts.append(x * Vector3(0, ((0.0149 if f == 0 else 0.012) + TIP_EXTRA) * SIZE, 0))
 	return pts
 
 func segments(pose: Dictionary, hand: Transform3D) -> Array:
 	var out := []
 	for f in 5:
 		var p := finger_points(pose, f, hand)
-		for j in 3: out.append([p[j], p[j + 1], RADII[f][j]])
+		for j in 3: out.append([p[j], p[j + 1], _r(f, j)])
 	return out
 
 ## Closes the hand on `obstacles` = [[Shape3D, Transform3D], ...] given in item space.
@@ -112,11 +115,11 @@ func solve(marker: Transform3D, obstacles: Array, style: Style, oppose: float, s
 			var gap := 1e9
 			for y in [-0.024, -0.012, 0.0, 0.012, 0.024]:
 				for z in [-0.022, 0.0, 0.022]:
-					gap = minf(gap, body.distance(start + n * (d - 0.008) + hand.basis * Vector3(0, y, z)) - 0.008)
+					gap = minf(gap, body.distance(start + n * (d - 0.008) + hand.basis * Vector3(0, y, z) * SIZE) - 0.008)
 			if gap < 0.0003 or d > 0.3: break
 			d += gap
 		if d > 0.3: d = 0.15                         # nothing there: keep the marker position
-		hand.origin = start + n * d - hand.basis * (PALM_CENTER + Vector3(-sgn * PALM_SURFACE, 0, 0))
+		hand.origin = start + n * d - hand.basis * (PALM_CENTER + Vector3(-sgn * PALM_SURFACE, 0, 0)) * SIZE
 
 	var hits := 0
 	for f: int in [1, 2, 3, 4, 0]:
@@ -146,7 +149,7 @@ func _close_finger(pose: Dictionary, f: int, hand: Transform3D, body: ShapeDista
 			if j < locked or (f == 0 and j == 0): continue
 			# the soft base of the thumb may rest on things; only its tip has to stop exactly
 			var soft := 0.004 if f == 0 and j == 1 else 0.0
-			if body.hits_capsule(p[j], p[j + 1], RADII[f][j] - soft) or (f == 0 and j == 2 and _hit_fingers(pose, hand, p[j], p[j + 1], RADII[0][j])):
+			if body.hits_capsule(p[j], p[j + 1], _r(f, j) - soft) or (f == 0 and j == 2 and _hit_fingers(pose, hand, p[j], p[j + 1], _r(0, j))):
 				touched = j; break
 		if touched >= 0:
 			pose.angles[f] = before; locked = touched + 1; hits += 1
@@ -161,13 +164,13 @@ func _close_thumb(pose: Dictionary, hand: Transform3D, body: ShapeDistance, oppo
 	for k: float in swings:
 		pose.oppose = minf(oppose * k, 88.0); pose.angles[0] = OPEN[0].duplicate()
 		var p := finger_points(pose, 0, hand)
-		var free := not (body.hits_capsule(p[1], p[2], RADII[0][1] - 0.004) or body.hits_capsule(p[2], p[3], RADII[0][2] - 0.001) or _hit_fingers(pose, hand, p[2], p[3], RADII[0][2] - 0.001))
+		var free := not (body.hits_capsule(p[1], p[2], _r(0, 1) - 0.004) or body.hits_capsule(p[2], p[3], _r(0, 2) - 0.001) or _hit_fingers(pose, hand, p[2], p[3], _r(0, 2) - 0.001))
 		var hits := _close_finger(pose, 0, hand, body)
 		p = finger_points(pose, 0, hand)
-		var gap := maxf(body.distance(p[3]) - RADII[0][2], 0.0)
+		var gap := maxf(body.distance(p[3]) - _r(0, 2), 0.0)
 		for f in range(1, 5):
 			var q := finger_points(pose, f, hand)
-			for j in 3: gap = minf(gap, maxf(p[3].distance_to(Geometry3D.get_closest_point_to_segment(p[3], q[j], q[j + 1])) - RADII[0][2] - RADII[f][j], 0.0))
+			for j in 3: gap = minf(gap, maxf(p[3].distance_to(Geometry3D.get_closest_point_to_segment(p[3], q[j], q[j + 1])) - _r(0, 2) - _r(f, j), 0.0))
 		var a: Array = pose.angles[0]
 		var score: float = (0.0 if free else -200.0) - gap * 6000.0 + minf(a[1], 40.0) + minf(a[2], 40.0) - absf(k - 1.0) * 25.0
 		if score > best: best = score; best_angles = a.duplicate(); best_oppose = pose.oppose; best_hits = hits
@@ -179,5 +182,5 @@ func _hit_fingers(pose: Dictionary, hand: Transform3D, a: Vector3, b: Vector3, r
 		var p := finger_points(pose, f, hand)
 		for j in 3:
 			var c := Geometry3D.get_closest_points_between_segments(a, b, p[j], p[j + 1])
-			if c[0].distance_to(c[1]) < r + RADII[f][j] - 0.001: return true
+			if c[0].distance_to(c[1]) < r + _r(f, j) - 0.001: return true
 	return false

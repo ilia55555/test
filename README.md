@@ -2,17 +2,32 @@
 
 دست‌های اول‌شخص واقع‌گرایانه با لباس و دستکش سیاه. پروژه را با Godot 4.6 باز کنید و F5 بزنید.
 
+## فایل‌هایی که خودتان باید بگذارید
+این مدل‌ها داخل مخزن نیستند. آن‌ها را با همین نام در پوشهٔ `assets` بگذارید و یک بار پروژه را در ادیتور باز کنید تا وارد شوند:
+
+| فایل | کاربرد |
+|---|---|
+| `pistol_43_tactical__fps_animations.glb` | کلید `1`: کلت با دست و انیمیشن‌های خودش |
+| `free_-_m4_modular_kit_gun.glb` | کلید `2`: M4 |
+| `sig_sauer_romeo7_red_dot_11_parts__4k_texture.glb` | رِد دات روی M4 |
+| `pistol_9mm.glb` | کلید `3`: کلت ۹ میلی‌متری |
+| `silencecrs_and_muzzle_accessories_and_more_v2.0.glb` | صداخفه‌کن هر سه سلاح |
+
+اگر فایلی نباشد، بازی اجرا می‌شود و نامش را گوشهٔ صفحه می‌نویسد.
+
+## کلیدها
 | کلید | کار |
 |---|---|
 | `W A S D` | حرکت |
 | `Shift` / `Space` / `C` | دویدن / پرش / نشستن |
-| کلیک چپ | شلیک (M4 رگبار، کلت تک‌تیر) / مشت کردن |
-| کلیک راست | هدف‌گیری از روی مگسک |
-| `T` | بستن / بازکردن صداخفه‌کن M4 (بار اول خودکار بسته می‌شود) |
-| `R` | صفر کردن امتیاز و پاک کردن جای گلوله‌ها |
-| `1` تا `9` | گرفتن کلت، M4، چراغ‌قوه، توپ، قوطی، چوب، جعبه، کارت، خودکار |
+| کلیک چپ / راست | شلیک / هدف‌گیری |
+| `R` | تعویض خشاب |
+| `T` | بستن و باز کردن صداخفه‌کن |
+| `V` | وارسی کلت (سلاح `1`) |
+| `1` تا `9` یا چرخ ماوس | کلت، M4، کلت ۹ میلی‌متری، چراغ‌قوه، توپ، قوطی، چوب، جعبه، کارت (خودکار فقط با چرخ) |
 | `0` / `F` | دست خالی / چرخاندن دست خالی |
-| `Esc` | آزاد کردن ماوس، دوباره: خروج |
+| `N` | صفر کردن امتیاز و پاک کردن جای گلوله‌ها |
+| `F11` / `Esc` | تمام‌صفحه / منو و تنظیمات |
 
 سیبل ۱۲ متر جلوتر است: مرکز ۱۰ امتیاز، هر حلقه یک امتیاز کمتر. بافت سیبل و صداها با `python tools/build_range.py` ساخته می‌شوند.
 
@@ -32,9 +47,16 @@
 mkdir -p /tmp/hands && python tools/build_glove.py /tmp/hands && python tools/build_sleeve.py /tmp/hands && python tools/build_rig.py /tmp/hands
 ```
 
-مدل M4 از فایل کیت با `python tools/build_m4.py kit.glb` ساخته می‌شود.
+سایهٔ بدن کامل با `python tools/build_body.py` ساخته می‌شود.
 
 ## لایسنس
-مدل M4: «Free - M4 Modular Kit Gun» اثر [Karnaval](https://sketchfab.com/amadions)، لایسنس CC-BY-4.0. **نام سازنده باید در بازی بیاید** (`assets/m4/LICENSE.md`).
+مدل‌هایی که خودتان می‌گذارید (نام سازنده باید در بازی منتشرشده بیاید):
+- «Free - M4 Modular Kit Gun» اثر [Karnaval](https://sketchfab.com/amadions)، CC-BY-4.0
+- «Pistol 43 Tactical + FPS Animations» اثر Vlasov Daniil، CC-BY-4.0
+- «Pistol 9mm» اثر DJMaesen، CC-BY-4.0
+- «Silencers and Muzzle Accessories and More V2.0» اثر LQC، CC-BY-4.0
+- «Sig Sauer Romeo7 Red Dot» اثر xylvnking، لایسنس استاندارد Sketchfab: خود فایل را در مخزن عمومی نگذارید.
+
+فونت Vazirmatn با لایسنس OFL است (`assets/fonts/OFL.txt`).
 
 مش پایهٔ دست از `@webxr-input-profiles/assets` با لایسنس MIT است (`tools/source/`). دستکش، آستین، تکسچرها و ریگ در همین مخزن ساخته شده‌اند.

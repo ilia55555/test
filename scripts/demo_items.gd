@@ -24,10 +24,13 @@ static func _grip(r: Grippable, pos: Vector3, fingers: Vector3, thumb: Vector3) 
 	var m := Marker3D.new(); m.transform = Transform3D(Basis(y.cross(z), y, z), pos); r.add_child(m); return m
 
 static func names() -> Array[String]:
-	return ["pistol", "m4", "flashlight", "ball", "can", "bat", "crate", "card", "pen"]
+	return ["glock", "m4", "pistol", "flashlight", "ball", "can", "bat", "crate", "card", "pen"]
 
+## Null when the downloaded model is not in assets; the plain pistol stands in for its own.
 static func create(kind: String) -> Grippable:
-	if kind == "m4": return M4.new()
+	if kind == "m4": return M4.new() if Models.has("m4") else null
+	if kind == "glock": return AnimatedPistol.new() if Models.has("glock") else null
+	if kind == "pistol" and Models.has("pistol"): return HiPower.new()
 	var r := Grippable.new(); r.name = kind
 	var steel := _mat(Color(0.10, 0.105, 0.11), 0.38, 0.85)
 	var tan_ := _mat(Color(0.30, 0.24, 0.16), 0.75); var orange := _mat(Color(0.75, 0.22, 0.05), 0.6)
@@ -46,6 +49,16 @@ static func create(kind: String) -> Grippable:
 			for x: float in [-0.0045, 0.0045]: _box(r, Vector3(0.004, 0.006, 0.005), Vector3(x, 0.090, 0.024), steel)
 			r.shoots = true; r.rpm = 420; r.recoil = 1.3; r.muzzle = Vector3(0, 0.072, -0.160); r.ejection = Vector3(0.016, 0.085, -0.045)
 			r.sight = Vector3(0, 0.093, 0.024); r.eye_relief = 0.36
+			var tilt := Basis(Vector3.RIGHT, deg_to_rad(-16)); var down := tilt * Vector3.DOWN
+			r.magazine = Node3D.new(); r.add_child(r.magazine)
+			for p: Array in [[Vector3(0.020, 0.090, 0.032), Vector3(0, -0.008, 0)], [Vector3(0.028, 0.009, 0.046), Vector3(0, -0.058, 0)]]:
+				var b := BoxMesh.new(); b.size = p[0]; b.material = steel
+				var mi := MeshInstance3D.new(); mi.mesh = b; mi.transform = Transform3D(tilt, tilt * p[1]); r.magazine.add_child(mi)
+			var s := BoxShape3D.new(); s.size = Vector3(0.022, 0.095, 0.036)
+			r.mag_shapes = [[s, Transform3D(tilt, tilt * Vector3(0, -0.012, 0))]]
+			r.mag_grip = _grip(r, tilt * Vector3(-0.011, -0.040, 0.004), Vector3(0.1, 0.25, -1), Vector3.UP)
+			r.mag_out = down * 0.13; r.mag_drops = true; r.mag_slide = down * 0.075; r.catch_move = Vector3(-0.045, 0.045, 0.03)
+			r.reload_turn = Vector3(0.35, 0.25, -0.20); r.reload_shift = Vector3(0.0, 0.05, 0.03); r.fill(15)
 		"flashlight":
 			_cyl(r, 0.0135, 0.130, Vector3.ZERO, steel, Vector3(90, 0, 0))
 			_cyl(r, 0.0190, 0.035, Vector3(0, 0, -0.080), steel, Vector3(90, 0, 0))

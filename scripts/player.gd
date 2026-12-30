@@ -9,10 +9,13 @@ const CROUCH := 1.6
 const JUMP := 3.8
 const STAND_EYE := 1.65
 const CROUCH_EYE := 1.05
-const SENS := 0.0022
+const SENS := 0.0022                             ## radians per mouse count at sensitivity 1
 
 @export var hip_fov := 60.0
 @export var aim_fov := 42.0
+var sensitivity := 1.0
+var invert_y := false
+var aim_toggle := false                          ## right click switches aiming instead of holding it
 
 @onready var cam: Camera3D = $Camera
 @onready var arms: FpsArms = $Camera/Arms
@@ -25,6 +28,7 @@ var fire := false
 var aim := false
 var run := false
 var crouch := false
+var _held := false
 var _yaw := 0.0
 var _pitch := 0.0
 var _recoil := Vector2.ZERO                      # pitch, yaw that swings back
@@ -40,8 +44,8 @@ func _ready() -> void:
 func speed() -> float: return Vector2(velocity.x, velocity.z).length()
 
 func look(relative: Vector2) -> void:
-	var k := SENS * lerpf(1.0, 0.55, arms.aim_amount())
-	_yaw -= relative.x * k; _pitch = clampf(_pitch - relative.y * k, -1.45, 1.45); arms.add_look(relative)
+	var k := SENS * sensitivity * lerpf(1.0, 0.55, arms.aim_amount())
+	_yaw -= relative.x * k; _pitch = clampf(_pitch - relative.y * k * (-1.0 if invert_y else 1.0), -1.45, 1.45); arms.add_look(relative)
 
 func add_recoil(strength: float) -> void:
 	var up := deg_to_rad(0.85) * strength * (0.75 if crouch else 1.0); var side := deg_to_rad(randf_range(-0.35, 0.35)) * strength
@@ -52,7 +56,10 @@ func _read_keys() -> void:
 	var k := func(c: Key) -> float: return 1.0 if Input.is_physical_key_pressed(c) else 0.0
 	wish = Vector2(k.call(KEY_D) - k.call(KEY_A), k.call(KEY_W) - k.call(KEY_S))
 	run = Input.is_physical_key_pressed(KEY_SHIFT); crouch = Input.is_physical_key_pressed(KEY_C) or Input.is_physical_key_pressed(KEY_CTRL)
-	fire = live and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT); aim = live and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	fire = live and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT); var held := live and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if not aim_toggle: aim = held
+	elif held and not _held: aim = not aim
+	_held = held
 	if Input.is_physical_key_pressed(KEY_SPACE): jump()
 
 func jump() -> void:

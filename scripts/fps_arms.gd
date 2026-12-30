@@ -2,6 +2,8 @@ class_name FpsArms
 extends Node3D
 ## First-person arms. Add under a Camera3D and call hold(item) / release().
 
+const LAYER := 2                                 ## arms and item: lit by ViewSun, which ignores the body shadow
+
 @export var glove: Material = preload("res://assets/arms/glove.tres")
 @export var sleeve: Material = preload("res://assets/arms/sleeve.tres")
 @export var switch_time := 0.28
@@ -22,6 +24,7 @@ var _block := 0.0
 var _walk := 0.0
 var _phase := 0.0
 var _sk: Skeleton3D
+var _model: Node3D
 var _solver := {}
 var _mod := {}
 var _grip := {}                                  # side -> solve() result
@@ -37,12 +40,12 @@ var _holder := Node3D.new()
 
 func _ready() -> void:
 	var model: Node3D = preload("res://assets/arms/fps_arms.glb").instantiate()
-	add_child(model); add_child(_holder)
+	_model = model; add_child(model); add_child(_holder)
 	model.position = Vector3(0, -0.21, -0.505)   # shoulders just behind and below the camera
 	_sk = model.find_children("*", "Skeleton3D", true, false)[0]
 	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		m.material_override = glove if "Glove" in m.name else sleeve
-		m.extra_cull_margin = 1.0
+		m.extra_cull_margin = 1.0; m.layers = LAYER
 	for s: String in ["Right", "Left"]:
 		_solver[s] = HandSolver.new(_sk, s)
 		var a := ArmModifier.new(); a.name = s + "Arm"; _sk.add_child(a); a.setup(_solver[s], _sk); _mod[s] = a
@@ -50,6 +53,9 @@ func _ready() -> void:
 
 func hold(new_item: Grippable) -> void:
 	_next = new_item; _switching = true
+
+## The item in the hands, or the one that is being drawn.
+func upcoming() -> Grippable: return _next if _switching else item
 
 func release() -> void:
 	hold(null)
@@ -93,9 +99,11 @@ func _swap() -> void:
 	_switching = false
 	if item: item.finish_action(); _holder.remove_child(item)
 	item = _next; _next = null; _grip.clear()
+	_model.visible = item == null or not item.own_hands
 	if item == null: return
 	if item.get_parent(): item.get_parent().remove_child(item)
 	_holder.add_child(item); item.transform = Transform3D.IDENTITY
+	for m: GeometryInstance3D in item.find_children("*", "GeometryInstance3D", true, false): m.layers = LAYER
 	var obs := item.obstacles()
 	if item.right_grip:
 		_grip.Right = _solver.Right.solve(_local(item.right_grip), obs, item.right_style, item.thumb_oppose, item.splay, item.trigger_pose)
@@ -109,6 +117,14 @@ func _swap() -> void:
 func _local(m: Node3D) -> Transform3D:
 	return item.global_transform.affine_inverse() * m.global_transform
 
+func wrist(side: String) -> Vector3:
+	if item and item.own_hands: return item.global_transform * item.wrist(side)
+	return (_mod[side] as ArmModifier).target.origin
+
+func walk_phase() -> float: return _phase
+
+func walk_amount() -> float: return _walk
+
 func grip_info() -> Dictionary: return _grip
 
 func _apply(delta: float, instant: bool) -> void:
@@ -116,19 +132,21 @@ func _apply(delta: float, instant: bool) -> void:
 	_palms = float(show_palms) if instant else move_toward(_palms, float(show_palms), delta * 2.5)
 	var low := Transform3D(Basis.from_euler(Vector3(-0.7, 0.15, 0.0)), Vector3(0.0, -0.34, 0.10) * (1.0 - e))
 	low.basis = Basis.IDENTITY.slerp(low.basis, 1.0 - e)
-	var a := aim_amount(); var free := lerpf(1.0, 0.10, a)      # aiming steadies the hands
+	var a := aim_amount(); var free := lerpf(1.0, 0.10, a); var own := item != null and item.own_hands      # aiming steadies the hands
 	var br := Vector3(sin(_time * 0.9) * 0.0012, sin(_time * 1.7) * 0.0022, 0.0) * sway * free
-	br += Vector3(cos(_phase) * 0.0075, -absf(sin(_phase)) * 0.0085, 0.0) * _walk * free
+	br += Vector3(cos(_phase) * 0.0075, -absf(sin(_phase)) * 0.0085, 0.0) * (0.0 if own else _walk * free)
 	var sw := Transform3D(Basis.from_euler(Vector3(-_look.y * 1.4 * free + _kick * lerpf(0.35, 0.03, a), -_look.x * 1.4 * free, -_look.x * 1.2 * free)), Vector3(-_look.x * free, _look.y * free, _kick * 0.18) * 0.5 + br)
 	var base := sw * low
 	if item:
+		item.pace = walk_speed; item.run = running; item.aimed = aiming; item.aim_w = a
 		item.advance(delta, trigger if not item.busy() else 0.0)
 		var pose := item.carry()
 		if a > 0.0: pose = pose.interpolate_with(item.aim_pose(), a)
-		var r := smoothstep(0.0, 1.0, _run)
+		var r := 0.0 if own else smoothstep(0.0, 1.0, _run)
 		if r > 0.001: pose = Transform3D(Basis.from_euler(Vector3(-0.06, 0.50, 0.22) * r), Vector3(0.05, 0.0, 0.03) * r) * pose
 		if _block > 0.001: pose = Transform3D(pose.basis * Basis(Vector3.RIGHT, 1.0 * _block), pose.origin + Vector3(0, -0.05, 0.10) * _block)
 		_holder.transform = base * pose
+	if own: return
 	for s: String in ["Right", "Left"]:
 		var m: ArmModifier = _mod[s]; var g := 1.0 if s == "Right" else -1.0
 		var want: Dictionary
