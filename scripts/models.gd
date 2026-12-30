@@ -8,8 +8,9 @@ const FILES := {
 	"silencers": "silencecrs_and_muzzle_accessories_and_more_v2.0.glb",
 	"red_dot": "sig_sauer_romeo7_red_dot_11_parts__4k_texture.glb",
 	"m4": "free_-_m4_modular_kit_gun.glb",
+	"hero": "hero.glb",
 }
-const MATCH := {"glock": "pistol_43", "pistol": "pistol_9mm", "silencers": "silencecrs", "red_dot": "romeo7", "m4": "m4_modular_kit"}
+const MATCH := {"glock": "pistol_43", "pistol": "pistol_9mm", "silencers": "silencecrs", "red_dot": "romeo7", "m4": "m4_modular_kit", "hero": "hero"}
 
 static var _paths := {}
 static var _scanned := false
@@ -27,6 +28,14 @@ static func create(key: String) -> Node3D:
 	if not has(key): return null
 	var scene := load(_paths[key]) as PackedScene
 	return scene.instantiate() as Node3D if scene else null
+
+## The mesh `name` of the player's character bound to another skeleton with bones of the same names, or null.
+static func hero_arms(mesh_name: String, sk: Skeleton3D) -> MeshInstance3D:
+	var top := create("hero")
+	if top == null: return null
+	var src := top.find_child(mesh_name, true, false) as MeshInstance3D; var m: MeshInstance3D = null
+	if src: m = MeshInstance3D.new(); m.name = mesh_name; m.mesh = src.mesh; m.skin = src.skin; m.extra_cull_margin = 5.0; sk.add_child(m); m.skeleton = NodePath("..")
+	top.free(); return m
 
 static func _scan(dir: String) -> void:
 	for f in ResourceLoader.list_directory(dir):

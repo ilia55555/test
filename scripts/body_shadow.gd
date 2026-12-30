@@ -15,6 +15,8 @@ var _p := {}
 var _air := 0.0
 
 func _ready() -> void:
+	if Models.has("hero"): # his own body, seen when looking down
+		var h := Hero.new(); h.player = player; add_child(h); set_process(false); return
 	var model: Node3D = preload("res://assets/body/body.glb").instantiate()
 	for n: String in ["Head", "Chest", "ThighR", "ThighL", "ShinR", "ShinL", "FootR", "FootL", "UpperArmR", "UpperArmL", "ForearmR", "ForearmL"]:
 		var m := MeshInstance3D.new(); m.name = n

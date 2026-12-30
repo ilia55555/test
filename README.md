@@ -1,17 +1,20 @@
-# FPS Hands (Godot 4.6)
+# Black Glove (Godot 4.6)
 
-دست‌های اول‌شخص واقع‌گرایانه با لباس و دستکش سیاه. پروژه را با Godot 4.6 باز کنید و F5 بزنید.
+بازی اول‌شخص با منو، چند مرحله و میدان آزاد. پروژه را با Godot 4.6 باز کنید و F5 بزنید.
 
 ## فایل‌هایی که خودتان باید بگذارید
 این مدل‌ها داخل مخزن نیستند. آن‌ها را با همین نام در پوشهٔ `assets` بگذارید و یک بار پروژه را در ادیتور باز کنید تا وارد شوند:
 
 | فایل | کاربرد |
 |---|---|
+| `hero.glb` | شخصیت بازیکن: دست‌ها، بدن، سایه و آدم منو |
 | `pistol_43_tactical__fps_animations.glb` | کلید `1`: کلت با دست و انیمیشن‌های خودش |
 | `free_-_m4_modular_kit_gun.glb` | کلید `2`: M4 |
 | `sig_sauer_romeo7_red_dot_11_parts__4k_texture.glb` | رِد دات روی M4 |
 | `pistol_9mm.glb` | کلید `3`: کلت ۹ میلی‌متری |
 | `silencecrs_and_muzzle_accessories_and_more_v2.0.glb` | صداخفه‌کن هر سه سلاح |
+
+بافت‌های Poly Haven در پوشهٔ `assets/textures` قرار می‌گیرند.
 
 اگر فایلی نباشد، بازی اجرا می‌شود و نامش را گوشهٔ صفحه می‌نویسد.
 
@@ -49,7 +52,9 @@
 mkdir -p /tmp/hands && python tools/build_glove.py /tmp/hands && python tools/build_sleeve.py /tmp/hands && python tools/build_rig.py /tmp/hands
 ```
 
-سایهٔ بدن کامل با `python tools/build_body.py` ساخته می‌شود.
+سایهٔ بدن کامل با `python tools/build_body.py` ساخته می‌شود. وقتی `hero.glb` هست، خود شخصیت جای آن را می‌گیرد.
+
+`hero.glb` با `python tools/build_hero.py model.glb assets/pistol_43_tactical__fps_animations.glb` از مدل ریگ‌شده ساخته می‌شود. Godot فشرده‌سازی meshopt را نمی‌خواند؛ اول مدل را باز کنید.
 
 ## لایسنس
 مدل‌هایی که خودتان می‌گذارید (نام سازنده باید در بازی منتشرشده بیاید):

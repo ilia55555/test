@@ -3,7 +3,6 @@ extends Node3D
 ## The enemy soldier: model, gun, procedural poses (standing, walking, crouching, aiming) and a ragdoll for the end. Faces -Z.
 ## All poses are worked out in skeleton space, where he faces +Z and his right is -X.
 
-const LEGS := 0.86
 const COLORS := {"cloth": [Color(0.085, 0.09, 0.10), 0.92], "sleeve": [Color(0.075, 0.08, 0.09), 0.92], "glove": [Color(0.03, 0.03, 0.033), 0.8], "mask": [Color(0.028, 0.028, 0.032), 0.95],
 	"boot": [Color(0.55, 0.52, 0.5), 0.7], "gear": [Color(0.085, 0.09, 0.075), 0.85], "vest": [Color(0.07, 0.075, 0.062), 0.9], "plastic": [Color(0.022, 0.022, 0.024), 0.55], "lens": [Color(0.01, 0.012, 0.016), 0.06]}
 ## [bone at the start, bone at the end or extra length, radius, part]
@@ -21,6 +20,11 @@ var gun: Node3D
 var muzzle := Vector3.ZERO                       ## in gun space
 var steps := 0
 var dead := false
+var legs := 0.86                                 ## longest reach from hip to ankle
+## left hand at rest: direction of the fingers, direction of the thumb side, centre of a closed fist from the wrist
+var fingers := Vector3(0.0315, -0.0601, 0.0767)
+var thumb_side := Vector3(-0.393, 0.419, 0.818)
+var fist := Vector3(0.016, -0.0793, 0.0549)
 var _sk: Skeleton3D
 var _rest := {}                                  # bone -> global rest
 var _id := {}
@@ -37,13 +41,16 @@ var _grip_l := Vector3(0, 0.045, -0.28)
 static var _mats := {}
 
 func _ready() -> void:
+	_load()
+	for i in _sk.get_bone_count(): _id[_sk.get_bone_name(i)] = i; _rest[_sk.get_bone_name(i)] = _sk.get_bone_global_rest(i)
+	_arm(); pose(0.0)
+
+func _load() -> void:
 	var model: Node3D = preload("res://assets/soldier/soldier.glb").instantiate(); model.rotation.y = PI; add_child(model)
 	_sk = model.find_children("*", "Skeleton3D", true, false)[0]
 	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		m.extra_cull_margin = 1.0
 		for i in m.mesh.get_surface_count(): m.set_surface_override_material(i, _mat(m.mesh.surface_get_material(i).resource_name))
-	for i in _sk.get_bone_count(): _id[_sk.get_bone_name(i)] = i; _rest[_sk.get_bone_name(i)] = _sk.get_bone_global_rest(i)
-	_arm(); pose(0.0)
 
 static func _mat(n: String) -> Material:
 	if _mats.has(n): return _mats[n]
@@ -119,7 +126,7 @@ func pose(delta: float) -> void:
 		var foot := Vector3(0.13 * o, 0.108, -0.02 + (0.13 * w + 0.17 * c) * o) + _dir * stride * cos(ph)
 		var lift := maxf(-sin(ph), 0.0); foot.y += lift * (0.10 + 0.13 * run) * minf(_pace, 1.5)
 		var hip: Vector3 = (_pose["Thigh" + s] as Transform3D).origin
-		var knee := BodyShadow._joint(hip, foot, _long("Thigh" + s, "Shin" + s), _long("Shin" + s, "Foot" + s), Vector3(0.22 * o + 0.25 * c * o, 0.0, 1)); foot = BodyShadow._reach(hip, foot, LEGS)
+		var knee := BodyShadow._joint(hip, foot, _long("Thigh" + s, "Shin" + s), _long("Shin" + s, "Foot" + s), Vector3(0.22 * o + 0.25 * c * o, 0.0, 1)); foot = BodyShadow._reach(hip, foot, legs)
 		_aim_bone("Thigh" + s, "Shin" + s, knee, Vector3.BACK); _aim_bone("Shin" + s, "Foot" + s, foot, Vector3.BACK)
 		var tip := (lift * 0.5 - maxf(cos(ph), 0.0) * 0.25) * minf(_pace, 1.4)
 		_put("Foot" + s, Basis(Vector3.UP, 0.22 * o - 0.36 * w * float(s == "R")) * Basis(Vector3.RIGHT, tip) * Basis(Vector3.UP, -0.30 * o))
@@ -137,7 +144,12 @@ func _put(n: String, turn: Basis, at := Vector3.INF) -> void:
 		if _sk.get_bone_name(_sk.get_bone_parent(_id[k])) == n: _pose[k] = Transform3D((_pose[n] as Transform3D).basis, _joint_of(k))
 
 func _joint_of(n: String) -> Vector3:
-	var p := _sk.get_bone_name(_sk.get_bone_parent(_id[n])); return (_pose[p] as Transform3D) * ((_rest[p] as Transform3D).affine_inverse() * (_rest[n] as Transform3D).origin)
+	var p := _sk.get_bone_name(_sk.get_bone_parent(_id[n])); return _placed(p) * ((_rest[p] as Transform3D).affine_inverse() * (_rest[n] as Transform3D).origin)
+
+## Pose of a bone; one that is not posed itself follows its parent.
+func _placed(n: String) -> Transform3D:
+	if _pose.has(n): return _pose[n]
+	var p := _sk.get_bone_name(_sk.get_bone_parent(_id[n])); return _placed(p) * (_rest[p] as Transform3D).affine_inverse() * (_rest[n] as Transform3D)
 
 static func _fr(d: Vector3, pole: Vector3) -> Basis:
 	var y := d.normalized(); var x := y.cross(pole).normalized(); return Basis(x, y, x.cross(y))
@@ -147,10 +159,13 @@ func _aim_bone(n: String, child: String, to: Vector3, front: Vector3) -> void:
 	var r: Transform3D = _rest[n]; var d0: Vector3 = (_rest[child] as Transform3D).origin - r.origin; var at := _joint_of(n)
 	_pose[n] = Transform3D(_fr(to - at, front) * _fr(d0, Vector3.BACK).inverse() * r.basis, at)
 
-func _arm_to(s: String, grip: Vector3, fingers: Vector3, thumb: Vector3, hint: Vector3) -> void:
+func _arm_to(s: String, grip: Vector3, fingers_to: Vector3, thumb: Vector3, hint: Vector3) -> void:
 	var o := 1.0 if s == "L" else -1.0
-	var f0 := Vector3(0.0315 * o, -0.0601, 0.0767); var a0 := Vector3(-0.393 * o, 0.419, 0.818); var fist := Vector3(0.016 * o, -0.0793, 0.0549)      # from tools/build_soldier.py
-	var hand := _fr(fingers, thumb) * _fr(f0, a0).inverse(); var wrist := grip - hand * fist
+	var m := Vector3(o, 1, 1); var hand := _fr(fingers_to, thumb) * _fr(fingers * m, thumb_side * m).inverse(); _hand_to(s, Transform3D(hand, grip - hand * (fist * m)), hint)
+
+## `hand`: turn from the rest pose and place of the wrist.
+func _hand_to(s: String, x: Transform3D, hint: Vector3) -> void:
+	var hand := x.basis; var wrist := x.origin
 	var sh: Vector3 = _joint_of("UpperArm" + s); var la := _long("UpperArm" + s, "Forearm" + s); var lb := _long("Forearm" + s, "Hand" + s)
 	wrist = BodyShadow._reach(sh, wrist, la + lb); var elbow := BodyShadow._joint(sh, wrist, la, lb, hint)
 	_aim_bone("UpperArm" + s, "Forearm" + s, elbow, Vector3.BACK); _aim_bone("Forearm" + s, "Hand" + s, wrist, Vector3.UP)

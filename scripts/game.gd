@@ -66,7 +66,7 @@ func start() -> void:
 	get_tree().paused = false; _drop(); _put(load(Data.STAGES[Data.stage].map if Data.stage >= 0 else "res://scripts/stage_range.gd").new()); stage.ended.connect(_ended); reason = ""; report = []
 	player.show(); player.process_mode = Node.PROCESS_MODE_INHERIT; player.controls = true; player.place(stage.start.origin, stage.start.basis.get_euler().y); player.toughness = 1.0; player.shooter.shots = 0; player.shooter.hits = 0; player.cam.current = true
 	hud.stage = stage; hud.player = player; hud.full = true; hud.reset(); $UI.show(); _equip(); hud.notice = (["این فایل‌ها در پوشهٔ assets نیستند:"] + Models.missing()) if Data.stage < 1 and Models.missing() else []
-	await get_tree().physics_frame; await get_tree().physics_frame                   # the paths of the new map are ready
+	for i in 10: await get_tree().process_frame                                       # the paths of the new map and the light of its sky are ready
 	menu.hide(); Snd.music(false); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; playing = true; stage.begin()
 
 func pause() -> void:

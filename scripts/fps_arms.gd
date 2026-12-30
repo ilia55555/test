@@ -47,6 +47,10 @@ func _ready() -> void:
 	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		m.material_override = glove if "Glove" in m.name else sleeve
 		m.extra_cull_margin = 1.0; m.layers = LAYER
+	var his := Models.hero_arms("ViewArms", _sk)
+	if his:
+		his.layers = LAYER
+		for m: MeshInstance3D in model.find_children("*Glove", "MeshInstance3D", true, false) + model.find_children("*Sleeve", "MeshInstance3D", true, false): m.hide()
 	for s: String in ["Right", "Left"]:
 		_solver[s] = HandSolver.new(_sk, s)
 		var a := ArmModifier.new(); a.name = s + "Arm"; _sk.add_child(a); a.setup(_solver[s], _sk); _mod[s] = a

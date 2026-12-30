@@ -30,9 +30,12 @@ func _init() -> void:
 	var model := Models.create("glock"); var root := Node3D.new(); root.transform = _view; add_child(root); root.add_child(model)
 	_ap = model.find_children("*", "AnimationPlayer", true, false)[0]; _sk = model.find_children("*", "Skeleton3D", true, false)[0]
 	_ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	var his := Models.hero_arms("PistolArms", _sk)
 	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if m == his: continue
 		m.extra_cull_margin = 5.0; var mat := m.mesh.surface_get_material(0) as BaseMaterial3D
 		if mat.resource_name.begins_with("Glock"): _fit_gun(m)
+		elif his: m.hide()
 		elif mat.resource_name.begins_with("Tex_0012"):              # sleeves: black cloth instead of shiny grey
 			mat = mat.duplicate(); mat.roughness = 0.92; mat.albedo_color = Color(0.20, 0.20, 0.215); m.material_override = mat
 	var lib := AnimationLibrary.new(); _ap.add_animation_library("own", lib)

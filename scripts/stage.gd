@@ -95,8 +95,8 @@ func alive() -> int: return get_tree().get_nodes_in_group("enemy").size()
 # ---- light: "day", "dusk", "night", "indoor"
 func lights(kind: String, yaw := 24.0, reach := 60.0) -> void:
 	var g := game; var q: Dictionary = {
-		"day": {"sun": 2.6, "col": Color(1, 0.97, 0.93), "pitch": -34.0, "amb": 1.0, "top": Color(0.16, 0.19, 0.23), "low": Color(0.42, 0.43, 0.45), "fog": 0.004, "dark": 1.0, "exp": 1.0},
-		"dusk": {"sun": 2.3, "col": Color(1.0, 0.70, 0.45), "pitch": -15.0, "amb": 0.9, "top": Color(0.10, 0.13, 0.21), "low": Color(0.50, 0.33, 0.24), "fog": 0.007, "dark": 1.0, "exp": 1.05},
+		"day": {"sun": 2.6, "col": Color(1, 0.97, 0.93), "pitch": -34.0, "amb": 1.35, "top": Color(0.21, 0.34, 0.54), "low": Color(0.66, 0.71, 0.76), "fog": 0.004, "dark": 1.0, "exp": 1.0},
+		"dusk": {"sun": 2.3, "col": Color(1.0, 0.70, 0.45), "pitch": -15.0, "amb": 1.4, "top": Color(0.20, 0.23, 0.36), "low": Color(0.74, 0.47, 0.32), "fog": 0.007, "dark": 1.0, "exp": 1.05},
 		"night": {"sun": 0.10, "col": Color(0.55, 0.68, 1.0), "pitch": -48.0, "amb": 1.0, "top": Color(0.010, 0.014, 0.026), "low": Color(0.032, 0.040, 0.062), "fog": 0.010, "dark": 0.14, "exp": 1.35}}[kind]
 	dark = q.dark; g.sun.light_energy = q.sun; g.sun.light_color = q.col; g.sun.rotation_degrees = Vector3(q.pitch, yaw, 0); g.sun.directional_shadow_max_distance = reach
 	g.view_sun.light_energy = q.sun * 0.92; g.view_sun.light_color = q.col; g.view_sun.rotation_degrees = Vector3(minf(q.pitch - 13.0, -30.0), yaw, 0); g.rim_energy = 1.3 if q.dark >= 1.0 else 0.05
