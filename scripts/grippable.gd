@@ -12,9 +12,14 @@ extends Node3D
 @export var thumb_oppose := 58.0
 @export var left_thumb_oppose := 58.0
 @export var splay := 0.0
+@export var elbow := Vector3(0.55, -1.0, 0.15)             ## where the right elbow points, mirrored on the left
 @export var trigger_pose: Array = [22.0, 34.0, 18.0]
 ## Left fingers also collide with the right hand (two-handed pistol grip).
 @export var left_wraps_right := false
+
+## The right hand as it was measured, {"hand", "pose"} in item space, instead of the solved one.
+var right_fixed := {}
+var left_thumb := {}                                         ## {"angles", "oppose"} of the left thumb instead of the solved ones
 
 @export_group("Shooting")
 @export var shoots := false

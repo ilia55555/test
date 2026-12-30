@@ -116,7 +116,8 @@ func _swap() -> void:
 	_holder.add_child(item); item.transform = Transform3D.IDENTITY
 	for m: GeometryInstance3D in item.find_children("*", "GeometryInstance3D", true, false): m.layers = LAYER
 	var obs := item.obstacles()
-	if item.right_grip:
+	if item.right_fixed: _grip.Right = item.right_fixed
+	elif item.right_grip:
 		_grip.Right = _solver.Right.solve(_local(item.right_grip), obs, item.right_style, item.thumb_oppose, item.splay, item.trigger_pose)
 	if item.left_grip:
 		if item.left_wraps_right and _grip.has("Right"):
@@ -124,6 +125,7 @@ func _swap() -> void:
 				var c := CapsuleShape3D.new(); c.radius = s[2]; c.height = s[0].distance_to(s[1]) + 2.0 * s[2]
 				obs.append([c, Transform3D(Basis(Quaternion(Vector3.UP, (s[1] - s[0]).normalized())), (s[0] + s[1]) * 0.5)])
 		_grip.Left = _solver.Left.solve(_local(item.left_grip), obs, item.left_style, item.left_thumb_oppose, item.splay, item.trigger_pose)
+		if item.left_thumb: _grip.Left.pose.angles[0] = item.left_thumb.angles.duplicate(); _grip.Left.pose.oppose = item.left_thumb.oppose
 
 func _local(m: Node3D) -> Transform3D:
 	return item.global_transform.affine_inverse() * m.global_transform
@@ -166,7 +168,7 @@ func _apply(delta: float, instant: bool) -> void:
 	if own: return
 	for s: String in ["Right", "Left"]:
 		var m: ArmModifier = _mod[s]; var g := 1.0 if s == "Right" else -1.0
-		var want: Dictionary
+		var want: Dictionary; m.elbow_hint = item.elbow if item else Vector3(0.55, -1.0, 0.15)
 		if _grip.has(s):
 			var g_now: Dictionary = _grip[s]
 			if s == "Left": g_now = item.left_hand(_solver.Left, g_now, _holder.transform.affine_inverse() * base)

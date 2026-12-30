@@ -20,7 +20,9 @@ func _load() -> void:
 	var at := func(n: String) -> Vector3: return _sk.get_bone_global_rest(_sk.find_bone(n)).origin
 	legs = (at.call("ThighL") as Vector3).distance_to(at.call("ShinL")) + (at.call("ShinL") as Vector3).distance_to(at.call("FootL"))
 	fingers = ((at.call("Middle1L") as Vector3) + at.call("Ring1L")) / 2.0 - at.call("HandL"); thumb_side = (at.call("Index1L") as Vector3) - at.call("Pinky1L")
-	var palm := fingers.cross(thumb_side).normalized(); palm *= signf(palm.dot(Vector3(-1, 0, 0))); fist = fingers * 1.02 + palm * 0.052      # the palms look at the thighs
+	var palm := fingers.cross(thumb_side).normalized(); palm *= signf(palm.dot(Vector3(-1, 0, 0))); fist = fingers * 0.80 + palm * 0.046      # the palms look at the thighs
+	_grip_r = Vector3(-0.010, -0.030, 0.000); _right = [Vector3(0.10, 0.02, -1), Vector3(-0.25, 0.96, 0)]
+	_grip_l = Vector3(0, 0.068, -0.235); _left = [Vector3(0.80, 0.35, -0.45), Vector3(-0.35, 0.15, -0.90)]; _low = Vector3(-0.12, -0.16, 0.17); _low_turn = Vector2(1.0, 0.45)
 	for s: String in ["L", "R"]: _curl(s, palm * Vector3(1 if s == "L" else -1, 1, 1))
 
 ## Closes the fingers around a grip.

@@ -38,6 +38,10 @@ var _time := randf() * 10.0
 var _sim: PhysicalBoneSimulator3D
 var _grip_r := Vector3(0, -0.028, 0.006)
 var _grip_l := Vector3(0, 0.045, -0.28)
+var _right := [Vector3(0, -0.20, -1), Vector3.UP]            # directions of fingers and thumb on the gun
+var _left := [Vector3(0.55, 0.35, -0.75), Vector3(-0.75, 0.25, -0.65)]
+var _low := Vector3(-0.15, -0.14, 0.25)          # the lowered gun from the chest
+var _low_turn := Vector2(0.75, 0.62)
 static var _mats := {}
 
 func _ready() -> void:
@@ -115,10 +119,10 @@ func pose(delta: float) -> void:
 	var sh: Vector3 = (_pose.UpperArmR as Transform3D).origin
 	var aim_b := Basis(Vector3.RIGHT, -look_pitch) * Basis(Vector3.UP, PI); var up := Transform3D(aim_b, Vector3(sh.x * 0.62, sh.y - 0.005, sh.z) + aim_b * Vector3(0, -0.045, -0.255 + 0.03 * _kick))
 	var sway := sin(_phase) * 0.05 * minf(_pace, 1.5)
-	var low := Transform3D(Basis(Vector3.UP, 0.75 + sway) * Basis(Vector3.RIGHT, 0.62 - 0.3 * run) * Basis(Vector3.UP, PI), (_pose.Chest as Transform3D).origin + Vector3(-0.15, -0.14 - bob, 0.25))
+	var low := Transform3D(Basis(Vector3.UP, _low_turn.x + sway) * Basis(Vector3.RIGHT, _low_turn.y - 0.3 * run) * Basis(Vector3.UP, PI), (_pose.Chest as Transform3D).origin + _low + Vector3(0, -bob, 0))
 	var g := low.interpolate_with(up, w); gun.transform = g
-	_arm_to("R", g * _grip_r, g.basis * Vector3(0, -0.20, -1), g.basis * Vector3.UP, Vector3(-0.75, -1, -0.25))
-	_arm_to("L", g * _grip_l, g.basis * Vector3(0.55, 0.35, -0.75), g.basis * Vector3(-0.75, 0.25, -0.65), Vector3(0.55, -1, 0.0))
+	_arm_to("R", g * _grip_r, g.basis * _right[0], g.basis * _right[1], Vector3(-0.75, -1, -0.25))
+	_arm_to("L", g * _grip_l, g.basis * _left[0], g.basis * _left[1], Vector3(0.55, -1, 0.0))
 	# legs
 	var hc := (_pose.Hips as Transform3D).origin
 	for s: String in ["L", "R"]:
@@ -208,6 +212,9 @@ func fall(push: Vector3, bone := "Chest") -> void:
 	add_child(body); body.top_level = true; body.global_transform = x.orthonormalized(); gun.reparent(body); body.linear_velocity = global_basis * move * 0.6 + Vector3(0, 0.4, 0); body.angular_velocity = Vector3(randf_range(-2, 2), randf_range(-2, 2), randf_range(-2, 2))
 	await get_tree().create_timer(7.0, false).timeout
 	if is_instance_valid(_sim): # the body rests: keep the pose, stop the physics
-		for i in _sk.get_bone_count(): _pose[_sk.get_bone_name(i)] = _sk.get_bone_global_pose(i)
+		# get_bone_global_pose() would give the pose from before the fall, so the lying one is read from the physics bodies
+		var lie := {}; var inv := _sk.global_transform.affine_inverse()
+		for n: String in by: var p: PhysicalBone3D = by[n]; lie[n] = (inv * p.global_transform * p.body_offset.affine_inverse()).orthonormalized()
 		_sim.physical_bones_stop_simulation(); _sim.active = false; _sim.queue_free(); body.freeze = true; body.collision_layer = 0
-		for n: String in _id: _sk.set_bone_global_pose(_id[n], _pose[n])
+		for i in _sk.get_bone_count(): # parents come first; the others keep their place on them
+			if lie.has(_sk.get_bone_name(i)): _sk.set_bone_global_pose(i, lie[_sk.get_bone_name(i)])
