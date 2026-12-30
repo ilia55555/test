@@ -169,6 +169,8 @@ func _apply(delta: float, instant: bool) -> void:
 	for s: String in ["Right", "Left"]:
 		var m: ArmModifier = _mod[s]; var g := 1.0 if s == "Right" else -1.0
 		var want: Dictionary; m.elbow_hint = item.elbow if item else Vector3(0.55, -1.0, 0.15)
+		var shift := item.shoulder if item and not (s == "Left" and item.busy()) else Vector3.ZERO        # the left arm swings freely while it works
+		m.shoulder_shift = shift if instant else m.shoulder_shift.lerp(shift, 1.0 - exp(-10.0 * delta))
 		if _grip.has(s):
 			var g_now: Dictionary = _grip[s]
 			if s == "Left": g_now = item.left_hand(_solver.Left, g_now, _holder.transform.affine_inverse() * base)

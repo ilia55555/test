@@ -6,6 +6,7 @@ var solver: HandSolver
 var target := Transform3D.IDENTITY               ## global hand frame (-Z fingers, +Y thumb)
 var pose := HandSolver.relaxed()
 var elbow_hint := Vector3(0.55, -1.0, 0.15)      ## for the right arm; mirrored on the left
+var shoulder_shift := Vector3.ZERO               ## moves the shoulder, for the right arm; mirrored on the left
 var _b := {}
 var _roll := 0.0
 
@@ -19,7 +20,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var s := solver.sgn
 	var t := sk.global_transform.affine_inverse() * target
 	var hand := Transform3D(t.basis.orthonormalized() * solver.hand_to_bone, t.origin)
-	var shoulder: Vector3 = sk.get_bone_global_rest(_b.UpperArm).origin
+	var shoulder: Vector3 = sk.get_bone_global_rest(_b.UpperArm).origin + shoulder_shift * Vector3(s, 1, 1)
 	var la: float = sk.get_bone_rest(_b.LowerArm).origin.length()
 	var lb: float = sk.get_bone_rest(_b.Hand).origin.length()
 	var to := hand.origin - shoulder

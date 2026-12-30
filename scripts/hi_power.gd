@@ -29,9 +29,9 @@ func _init() -> void:
 	# measured on the ready-made hand of pistol 43: the web sits behind the frame and the wrist in line with the barrel
 	var z := -Vector3(0.113, 0.142, -0.983); var y := Vector3(-0.25, 0.962, 0.110); y = (y - y.dot(z) * z).normalized(); z = z.normalized()
 	right_fixed = {"hand": Transform3D(Basis(y.cross(z), y, z), Vector3(0.012, -0.001, 0.058)), "pose": {"angles": [[8.0, 20.0, 44.0], [-6.0, 62.0, 36.0], [70.0, 78.0, 46.0], [80.0, 68.0, 43.0], [79.0, 50.0, 55.0]], "oppose": 32.0, "splay": [0.0, 0.0, 0.0, 0.0, 0.0]}}
-	right_style = HandSolver.Style.TRIGGER; left_wraps_right = true; thumb_oppose = 44; left_thumb_oppose = 24; hold_position = Vector3(0.05, -0.125, -0.42); elbow = Vector3(1.0, -0.55, 0.1)
+	right_style = HandSolver.Style.TRIGGER; left_wraps_right = true; thumb_oppose = 44; left_thumb_oppose = 24; hold_position = Vector3(0.05, -0.125, -0.44); elbow = Vector3(0.8, -0.7, 0.1); shoulder = Vector3(-0.07, 0.05, 0.10)
 	shoots = true; rpm = 420; recoil = 1.2; muzzle = Vector3(0, BORE_Y, -0.1825 * K); ejection = Vector3(0.014, 0.080, -0.055) * K
-	sight = Vector3(0, 0.0868, 0.008) * K; eye_relief = 0.34
+	sight = Vector3(0, 0.0868, 0.008) * K; eye_relief = 0.40
 	var tilt := Basis(Vector3.RIGHT, deg_to_rad(-15)); var down := tilt * Vector3.DOWN
 	var s := BoxShape3D.new(); s.size = Vector3(0.022, 0.110, 0.036) * K; mag_shapes = [[s, Transform3D(tilt, tilt * Vector3(0, -0.012, 0) * K)]]
 	mag_grip = _marker(tilt * Vector3(-0.011, -0.040, 0.004) * K, Vector3(0.1, 0.25, -1), Vector3.UP)

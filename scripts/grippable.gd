@@ -12,6 +12,7 @@ extends Node3D
 @export var thumb_oppose := 58.0
 @export var left_thumb_oppose := 58.0
 @export var splay := 0.0
+@export var shoulder := Vector3.ZERO                       ## moves the right shoulder to straighten the wrist, mirrored on the left
 @export var elbow := Vector3(0.55, -1.0, 0.15)             ## where the right elbow points, mirrored on the left
 @export var trigger_pose: Array = [22.0, 34.0, 18.0]
 ## Left fingers also collide with the right hand (two-handed pistol grip).
