@@ -38,7 +38,13 @@ func _init() -> void:
 	left_grip = _marker(Vector3(0, BORE_Y - 0.027, -0.275), Vector3(1, 0.0, -0.75), Vector3(-0.75, 0, -1))
 	right_style = HandSolver.Style.TRIGGER; thumb_oppose = 45; left_thumb_oppose = 20
 	hold_position = Vector3(0.105, -0.185, -0.30); hold_rotation = Vector3(3.0, 9.0, 0.0)
+	shoots = true; automatic = true; rpm = 750; recoil = 0.6; muzzle = Vector3(0, BORE_Y, -0.4145); ejection = Vector3(0.026, 0.072, -0.075)
+	sight = Vector3(0, 0.1349, -0.0417); eye_relief = 0.105
 	_place()
+
+func is_suppressed() -> bool: return _time == DURATION
+
+func muzzle_point() -> Vector3: return Vector3(0, BORE_Y, SEAT.z - LENGTH) if is_suppressed() else muzzle
 
 func toggle_suppressor() -> void:
 	fitted = not fitted

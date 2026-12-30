@@ -1,7 +1,11 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/demo.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/fps_arms.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/player.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/shooter.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/shooting_target.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="6"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky"]
 sky_top_color = Color(0.16, 0.19, 0.23, 1)
@@ -24,19 +28,65 @@ tonemap_mode = 4
 tonemap_exposure = 1.0
 fog_enabled = true
 fog_light_color = Color(0.42, 0.43, 0.45, 1)
-fog_density = 0.09
+fog_density = 0.006
 fog_sky_affect = 0.25
 ssao_enabled = true
 ssao_radius = 0.04
 ssao_intensity = 2.5
 
-[sub_resource type="StandardMaterial3D" id="floor"]
-albedo_color = Color(0.16, 0.16, 0.16, 1)
-roughness = 0.9
+[sub_resource type="FastNoiseLite" id="n1"]
+frequency = 0.004
+fractal_octaves = 8
+fractal_gain = 0.6
 
-[sub_resource type="PlaneMesh" id="plane"]
-material = SubResource("floor")
-size = Vector2(60, 60)
+[sub_resource type="Gradient" id="g1"]
+offsets = PackedFloat32Array(0.2, 0.8)
+colors = PackedColorArray(0.72, 0.72, 0.72, 1, 1, 1, 1, 1)
+
+[sub_resource type="NoiseTexture2D" id="alb"]
+width = 1024
+height = 1024
+seamless = true
+color_ramp = SubResource("g1")
+noise = SubResource("n1")
+
+[sub_resource type="FastNoiseLite" id="n2"]
+frequency = 0.09
+fractal_octaves = 5
+fractal_gain = 0.65
+
+[sub_resource type="NoiseTexture2D" id="nrm"]
+width = 1024
+height = 1024
+seamless = true
+as_normal_map = true
+bump_strength = 1.2
+noise = SubResource("n2")
+
+[sub_resource type="StandardMaterial3D" id="floor"]
+albedo_color = Color(0.25, 0.235, 0.21, 1)
+albedo_texture = SubResource("alb")
+roughness = 0.95
+normal_enabled = true
+normal_texture = SubResource("nrm")
+uv1_scale = Vector3(0.5, 0.5, 0.5)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="wall"]
+albedo_color = Color(0.40, 0.395, 0.38, 1)
+albedo_texture = SubResource("alb")
+roughness = 0.9
+normal_enabled = true
+normal_scale = 0.25
+normal_texture = SubResource("nrm")
+uv1_scale = Vector3(0.35, 0.35, 0.35)
+uv1_triplanar = true
+uv1_world_triplanar = true
+
+[sub_resource type="CapsuleShape3D" id="cap"]
+radius = 0.32
+height = 1.77
 
 [node name="Demo" type="Node3D"]
 script = ExtResource("1")
@@ -52,7 +102,10 @@ shadow_blur = 1.4
 shadow_enabled = true
 shadow_bias = 0.04
 shadow_normal_bias = 1.6
-directional_shadow_max_distance = 3.0
+directional_shadow_split_1 = 0.05
+directional_shadow_split_2 = 0.15
+directional_shadow_split_3 = 0.4
+directional_shadow_max_distance = 26.0
 
 [node name="Rim" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-25, 205, 0)
@@ -60,20 +113,82 @@ light_color = Color(0.72, 0.84, 1, 1)
 light_energy = 1.3
 sky_mode = 1
 
-[node name="Floor" type="MeshInstance3D" parent="."]
-mesh = SubResource("plane")
+[node name="Range" type="Node3D" parent="."]
 
-[node name="Camera" type="Camera3D" parent="."]
-position = Vector3(0, 1.65, 0)
-fov = 52.0
+[node name="Floor" type="CSGBox3D" parent="Range"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+use_collision = true
+size = Vector3(60, 1, 60)
+material = SubResource("floor")
+
+[node name="Backstop" type="CSGBox3D" parent="Range"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.8, -16)
+use_collision = true
+size = Vector3(12.6, 3.6, 0.3)
+material = SubResource("wall")
+
+[node name="WallL" type="CSGBox3D" parent="Range"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.15, 1.2, -5)
+use_collision = true
+size = Vector3(0.3, 2.4, 22)
+material = SubResource("wall")
+
+[node name="WallR" type="CSGBox3D" parent="Range"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.15, 1.2, -5)
+use_collision = true
+size = Vector3(0.3, 2.4, 22)
+material = SubResource("wall")
+
+[node name="WallBack" type="CSGBox3D" parent="Range"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 6)
+use_collision = true
+size = Vector3(12.6, 2.4, 0.3)
+material = SubResource("wall")
+
+[node name="Target" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -12)
+script = ExtResource("5")
+
+[node name="Player" type="CharacterBody3D" parent="."]
+script = ExtResource("3")
+
+[node name="Body" type="CollisionShape3D" parent="Player"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.885, 0)
+shape = SubResource("cap")
+
+[node name="Camera" type="Camera3D" parent="Player"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.65, 0)
+current = true
+fov = 60.0
 near = 0.02
 
-[node name="Arms" type="Node3D" parent="Camera"]
+[node name="Arms" type="Node3D" parent="Player/Camera"]
 script = ExtResource("2")
 
+[node name="Shooter" type="Node3D" parent="Player" node_paths=PackedStringArray("player")]
+script = ExtResource("4")
+player = NodePath("..")
+
 [node name="UI" type="CanvasLayer" parent="."]
+
+[node name="Hud" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("6")
 
 [node name="Label" type="Label" parent="UI"]
 offset_left = 20.0
 offset_top = 16.0
-text = "1-9: grab item    0: empty hands    F: turn hands    T: suppressor    LMB: trigger / fist    RMB: look"
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
+theme_override_constants/outline_size = 5
+text = "WASD: move   Shift: run   Space: jump   C: crouch   LMB: fire   RMB: aim   T: suppressor   R: new score   1-9: items   0: empty hands   Esc: free mouse"
+
+[node name="Score" type="Label" parent="UI"]
+offset_left = 20.0
+offset_top = 44.0
+theme_override_font_sizes/font_size = 26
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
+theme_override_constants/outline_size = 6

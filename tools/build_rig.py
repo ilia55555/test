@@ -11,6 +11,21 @@ J = dict(zip(D['jn'], D['jp'])); UP = dict(zip(D['jn'], D['jd'])); GN = list(D['
 ELBOW, SHOULDER, HALF = -.275, -.565, .19
 sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 
+# The simulated cloth hangs far below the arm. Keep its folds, but refit every ring to a
+# tailored sleeve: (y, width across the back of the hand's normal, width thumb-little side).
+FIT = np.array([[-.60, .108, .112], [-.45, .100, .104], [-.34, .092, .096], [-.275, .087, .092], [-.20, .082, .088],
+                [-.13, .073, .081], [-.07, .063, .074], [-.03, .054, .067], [-.012, .052, .065]])
+def refit(G):
+    G = G.copy(); y = G[..., 1].mean(1); c = G.shape[1]
+    def soft(a): p = np.pad(a, 6, mode='edge'); return np.convolve(p, np.hanning(9) / np.hanning(9).sum(), 'same')[6:-6]
+    for k, col in ((0, 1), (2, 2)):
+        lo, hi = G[..., k].min(1), G[..., k].max(1); mid = soft((lo + hi) / 2); wid = soft(hi - lo)
+        axis = -.004 if k == 0 else 0.
+        want = np.interp(y, FIT[:, 0], FIT[:, col])
+        G[..., k] = axis + (G[..., k] - mid[:, None]) * (want / wid)[:, None]
+    return G
+G = refit(G)
+
 # name -> (head, tail, palmar, parent)
 A = np.array; pal = A([-1., 0, 0]); B = {}
 B['UpperArm'] = (A([0, SHOULDER, 0]), A([0, ELBOW, 0]), pal, None)

@@ -16,6 +16,16 @@ extends Node3D
 ## Left fingers also collide with the right hand (two-handed pistol grip).
 @export var left_wraps_right := false
 
+@export_group("Shooting")
+@export var shoots := false
+@export var automatic := false
+@export var rpm := 400.0
+@export var recoil := 1.0
+@export var muzzle := Vector3.ZERO
+@export var ejection := Vector3.ZERO                       ## where casings leave, zero = none
+@export var sight := Vector3.ZERO                          ## rear sight, the front sight is straight ahead of it; zero = cannot aim
+@export var eye_relief := 0.10                             ## camera to rear sight while aiming
+
 func obstacles() -> Array:
 	var out := []
 	for c: CollisionShape3D in find_children("*", "CollisionShape3D", true, false):
@@ -36,5 +46,16 @@ func advance(_delta: float, _pull: float) -> void: pass
 ## Item transform in camera space.
 func carry() -> Transform3D:
 	return Transform3D(Basis.from_euler(hold_rotation * PI / 180.0), hold_position)
+
+## Item transform in camera space with the sights on the middle of the screen.
+func aim_pose() -> Transform3D:
+	return Transform3D(Basis.IDENTITY, Vector3(0, 0, -eye_relief) - sight)
+
+func muzzle_point() -> Vector3: return muzzle
+
+func is_suppressed() -> bool: return false
+
+## Distance from the camera to the end of the item in the normal hold.
+func length_ahead() -> float: return -hold_position.z - muzzle_point().z + 0.08
 
 func left_hand(_solver: HandSolver, normal: Dictionary, _view: Transform3D) -> Dictionary: return normal

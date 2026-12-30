@@ -42,6 +42,10 @@ static func create(kind: String) -> Grippable:
 			r.left_grip = _grip(r, Vector3(-0.015, -0.012, -0.012), Vector3(0.10, -0.42, -1), Vector3(0, 1, -0.3))
 			r.right_style = HandSolver.Style.TRIGGER; r.left_wraps_right = true
 			r.thumb_oppose = 44; r.left_thumb_oppose = 24; r.hold_position = Vector3(0.05, -0.130, -0.40)
+			_box(r, Vector3(0.003, 0.006, 0.004), Vector3(0, 0.090, -0.150), steel)
+			for x: float in [-0.0045, 0.0045]: _box(r, Vector3(0.004, 0.006, 0.005), Vector3(x, 0.090, 0.024), steel)
+			r.shoots = true; r.rpm = 420; r.recoil = 1.3; r.muzzle = Vector3(0, 0.072, -0.160); r.ejection = Vector3(0.016, 0.085, -0.045)
+			r.sight = Vector3(0, 0.093, 0.024); r.eye_relief = 0.36
 		"flashlight":
 			_cyl(r, 0.0135, 0.130, Vector3.ZERO, steel, Vector3(90, 0, 0))
 			_cyl(r, 0.0190, 0.035, Vector3(0, 0, -0.080), steel, Vector3(90, 0, 0))

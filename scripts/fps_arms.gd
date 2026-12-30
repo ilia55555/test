@@ -11,6 +11,16 @@ extends Node3D
 var item: Grippable
 var show_palms := false                       ## empty hands: palms up instead of backs
 var trigger := 0.0                               ## 0..1, squeezes the trigger finger
+var aiming := false
+var running := false
+var walk_speed := 0.0
+var blocked := 0.0                               ## 0..1, a wall right in front
+var steps := 0                                   ## counts footsteps of the walk cycle
+var _aim := 0.0
+var _run := 0.0
+var _block := 0.0
+var _walk := 0.0
+var _phase := 0.0
 var _sk: Skeleton3D
 var _solver := {}
 var _mod := {}
@@ -50,10 +60,18 @@ func kick(strength := 1.0) -> void:
 func add_look(relative: Vector2) -> void:
 	_look = (_look + relative * 0.0006).limit_length(0.05)
 
+func is_busy() -> bool: return _switching or (item != null and item.busy())
+
+func can_aim() -> bool: return item != null and item.sight != Vector3.ZERO and not is_busy()
+
+func is_ready() -> bool: return not is_busy() and _raise >= 1.0 and _run < 0.25 and _block < 0.5
+
+func aim_amount() -> float: return smoothstep(0.0, 1.0, _aim)
+
 ## Jump to the final state without animation.
 func snap() -> void:
 	if _switching: _swap()
-	_raise = 1.0; _apply(0.0, true)
+	_raise = 1.0; _aim = float(aiming and can_aim()); _run = float(running); _apply(0.0, true)
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -64,6 +82,11 @@ func _process(delta: float) -> void:
 		if _raise <= 0.0: _swap()
 	else:
 		_raise = move_toward(_raise, 1.0, delta / switch_time)
+	_aim = move_toward(_aim, float(aiming and can_aim() and blocked < 0.5), delta / 0.20)
+	_run = lerpf(_run, float(running), 1.0 - exp(-10.0 * delta)); _block = lerpf(_block, blocked, 1.0 - exp(-12.0 * delta))
+	_walk = lerpf(_walk, clampf(walk_speed / 3.2, 0.0, 1.6), 1.0 - exp(-8.0 * delta))
+	if walk_speed > 0.3: _phase += delta * (3.4 + walk_speed * 1.45)
+	steps = int(_phase / PI)
 	_apply(delta, false)
 
 func _swap() -> void:
@@ -93,12 +116,19 @@ func _apply(delta: float, instant: bool) -> void:
 	_palms = float(show_palms) if instant else move_toward(_palms, float(show_palms), delta * 2.5)
 	var low := Transform3D(Basis.from_euler(Vector3(-0.7, 0.15, 0.0)), Vector3(0.0, -0.34, 0.10) * (1.0 - e))
 	low.basis = Basis.IDENTITY.slerp(low.basis, 1.0 - e)
-	var br := Vector3(sin(_time * 0.9) * 0.0012, sin(_time * 1.7) * 0.0022, 0.0) * sway
-	var sw := Transform3D(Basis.from_euler(Vector3(-_look.y * 1.4 + _kick * 0.35, -_look.x * 1.4, -_look.x * 1.2)), Vector3(-_look.x, _look.y, _kick * 0.09) * 0.5 + br)
+	var a := aim_amount(); var free := lerpf(1.0, 0.10, a)      # aiming steadies the hands
+	var br := Vector3(sin(_time * 0.9) * 0.0012, sin(_time * 1.7) * 0.0022, 0.0) * sway * free
+	br += Vector3(cos(_phase) * 0.0075, -absf(sin(_phase)) * 0.0085, 0.0) * _walk * free
+	var sw := Transform3D(Basis.from_euler(Vector3(-_look.y * 1.4 * free + _kick * lerpf(0.35, 0.03, a), -_look.x * 1.4 * free, -_look.x * 1.2 * free)), Vector3(-_look.x * free, _look.y * free, _kick * 0.18) * 0.5 + br)
 	var base := sw * low
 	if item:
 		item.advance(delta, trigger if not item.busy() else 0.0)
-		_holder.transform = base * item.carry()
+		var pose := item.carry()
+		if a > 0.0: pose = pose.interpolate_with(item.aim_pose(), a)
+		var r := smoothstep(0.0, 1.0, _run)
+		if r > 0.001: pose = Transform3D(Basis.from_euler(Vector3(-0.06, 0.50, 0.22) * r), Vector3(0.05, 0.0, 0.03) * r) * pose
+		if _block > 0.001: pose = Transform3D(pose.basis * Basis(Vector3.RIGHT, 1.0 * _block), pose.origin + Vector3(0, -0.05, 0.10) * _block)
+		_holder.transform = base * pose
 	for s: String in ["Right", "Left"]:
 		var m: ArmModifier = _mod[s]; var g := 1.0 if s == "Right" else -1.0
 		var want: Dictionary
